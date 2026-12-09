@@ -42,8 +42,21 @@
         <span>رمز عبور</span>
         <input id="input-password" type="password" placeholder="حداقل ۸ نویسه" autocomplete="current-password" dir="ltr" style="text-align:left">
       </label>
+      <label class="field hidden" id="password2-field">
+        <span>تکرار رمز عبور</span>
+        <input id="input-password2" type="password" placeholder="رمز عبور را دوباره وارد کنید" autocomplete="new-password" dir="ltr" style="text-align:left">
+      </label>
       <button id="btn-auth" class="btn primary full">ورود</button>
       <p class="muted small" id="register-note">با ثبت‌نام، اشتراک آزمایشی به‌صورت خودکار فعال می‌شود.</p>
+      <div id="guest-box">
+        <div class="divider">یا</div>
+        <label class="field">
+          <span>کد ۱۰ حرفی اتصال (از تلگرام)</span>
+          <input id="input-guest-code" type="text" placeholder="کد دکمه «کد اتصال» تلگرام" autocomplete="off" dir="ltr" style="text-align:left">
+        </label>
+        <button id="btn-guest" class="btn full">اتصال با کد</button>
+        <div id="guest-error" class="error hidden"></div>
+      </div>
     </div>
   </section>
 
@@ -60,14 +73,17 @@
     <div class="home-body">
       <button id="btn-power" class="power" title="اتصال / قطع">
         <span class="power-icon">⏻</span>
-        <span id="power-label">قطع اتصال</span>
+        <span id="power-label">اتصال</span>
       </button>
-      <div id="home-status" class="status disconnected">قطع است</div>
+      <div id="home-status" class="status disconnected">آفلاین</div>
       <div id="home-timer" class="timer">۰۰:۰۰:۰۰</div>
+      <div id="home-notice" class="info hidden"></div>
+      <div id="guest-note" class="info hidden"></div>
+      <button id="btn-guest-exit" class="btn full hidden">بازگشت به ورود</button>
       <div class="stats">
+        <div class="card stat"><span class="stat-label">دریافت‌شده</span><b id="stat-rx">—</b></div>
         <div class="card stat"><span class="stat-label">پینگ</span><b id="stat-ping">—</b></div>
-        <div class="card stat"><span class="stat-label">سرور</span><b id="stat-server">—</b></div>
-        <div class="card stat"><span class="stat-label">وضعیت پنل</span><b id="stat-panel">—</b></div>
+        <div class="card stat"><span class="stat-label">ارسال‌شده</span><b id="stat-tx">—</b></div>
       </div>
       <div class="card volume">
         <div class="vol-row"><span>حجم مصرفی</span><b id="vol-text">—</b></div>
@@ -76,6 +92,7 @@
         <div id="vol-warning" class="warn hidden">⚠️ بیش از ۸۰٪ حجم اشتراک مصرف شده است.</div>
       </div>
       <div id="home-error" class="error hidden"></div>
+      <div id="muse-lock-warning" class="warn hidden">اشتراک Muse فعال است؛ این نسخه پرتابل پروکسی سیستم دارد و نمی‌تواند اتصال را فقط به Muse محدود کند.</div>
       <p class="muted small center">اتصال از طریق پروکسی پنل و هسته sing-box انجام می‌شود.<br>برای اتصال، ویندوز پروکسی سیستم را روی 127.0.0.1:10808 می‌گذارد.</p>
     </div>
   </section>
@@ -98,8 +115,10 @@
   <section id="screen-plans" class="screen">
     <header class="page-head"><h2>خرید اشتراک</h2><p class="muted small">پلن‌ها مستقیم از پنل خوانده می‌شوند.</p></header>
     <div id="plans-error" class="error hidden"></div>
+    <div id="plans-info" class="info hidden"></div>
+    <div id="muse-plans-note" class="warn hidden">اشتراک Muse فعال است؛ خرید پلن مخفی شده است.</div>
     <div id="plans-list" class="list"></div>
-    <p class="muted small center">پلن «Muse» سه‌ماهه (۹۰ روزه) و پلن آزمایشی هم از همین فهرست پنل نمایش داده می‌شوند.<br>پرداخت در مرورگر باز می‌شود.</p>
+    <p class="muted small center">پلن‌ها مستقیم از پنل خوانده می‌شوند و مدت هر پلن همان است که پنل می‌دهد.<br>پرداخت در مرورگر باز می‌شود.</p>
   </section>
 
   <!-- پروفایل -->
@@ -116,6 +135,18 @@
     <h3 class="section-title">دستگاه‌های متصل</h3>
     <div id="devices-list" class="list"></div>
     <button id="btn-logout" class="btn danger full">خروج از حساب</button>
+  </section>
+
+  <!-- پشتیبانی -->
+  <section id="screen-support" class="screen">
+    <header class="page-head"><h2>پشتیبانی</h2><p class="muted small">پیام خود را بنویسید؛ پاسخ پشتیبانی اینجا نمایش داده می‌شود.</p></header>
+    <div id="support-messages" class="list chat-list"></div>
+    <div id="support-error" class="error hidden"></div>
+    <label class="field">
+      <span>پیام (حداکثر ۴۰۰۰ نویسه)</span>
+      <input id="support-input" type="text" placeholder="پیام خود را بنویسید…">
+    </label>
+    <button id="btn-send-support" class="btn primary full">ارسال پیام</button>
   </section>
 
   <!-- تنظیمات -->
@@ -143,6 +174,7 @@
     <button data-screen="servers" class="nav-btn">🖥️<span>سرورها</span></button>
     <button data-screen="plans" class="nav-btn">💎<span>اشتراک</span></button>
     <button data-screen="profile" class="nav-btn">👤<span>پروفایل</span></button>
+    <button data-screen="support" class="nav-btn">🎧<span>پشتیبانی</span></button>
     <button data-screen="settings" class="nav-btn">⚙️<span>تنظیمات</span></button>
   </nav>
 </div>

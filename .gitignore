@@ -6,3 +6,8 @@ resources/*.zip
 resources/singbox-tmp/
 aria-store.json
 .DS_Store
+# B19: لوگو، آیکن و فونت‌ها باینری‌اند و در ریپو کامیت نمی‌شوند؛
+# scripts/fetch-assets.js آن‌ها را از ریپوی موبایل می‌گیرد.
+assets/aria-logo.png
+assets/icon.ico
+assets/fonts/

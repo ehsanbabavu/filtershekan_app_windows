@@ -10,7 +10,13 @@ contextBridge.exposeInMainWorld('aria', {
   plans: () => ipcRenderer.invoke('panel:plans'),
   usage: () => ipcRenderer.invoke('panel:usage'),
   devices: () => ipcRenderer.invoke('panel:devices'),
+  deviceLogout: (deviceId) => ipcRenderer.invoke('panel:device-logout', { deviceId }),
   paymentCreate: (planId) => ipcRenderer.invoke('panel:payment-create', { planId }),
+  paymentStatus: (paymentId) => ipcRenderer.invoke('panel:payment-status', { paymentId }),
+  chatGet: () => ipcRenderer.invoke('panel:chat-get'),
+  chatSend: (message) => ipcRenderer.invoke('panel:chat-send', { message }),
+  guestConnect: (code) => ipcRenderer.invoke('panel:guest-connect', { code }),
+  guestVpnConnect: (proxy) => ipcRenderer.invoke('vpn:guest-connect', proxy),
 
   // VPN
   connect: () => ipcRenderer.invoke('vpn:connect'),
@@ -25,4 +31,6 @@ contextBridge.exposeInMainWorld('aria', {
   openExternal: (url) => ipcRenderer.invoke('app:open-external', url),
   singboxDownload: () => ipcRenderer.invoke('singbox:download'),
   onAutoConnect: (cb) => ipcRenderer.on('auto-connect', () => cb()),
+  // B7: انقضای نشست — رندرر به صفحه ورود برمی‌گردد.
+  onAuthExpired: (cb) => ipcRenderer.on('auth:expired', () => cb()),
 });

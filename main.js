@@ -5,9 +5,9 @@ const path = require('path');
 const fs = require('fs');
 const net = require('net');
 const crypto = require('crypto');
-const { spawn, execFile } = require('child_process');
+const { spawn, execFile, execFileSync } = require('child_process');
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.0.1';
 const PANEL_PRIMARY = 'https://filter.copilot-microsoft.ir';
 const PANEL_FALLBACK = 'https://panel-filtershekan.onrender.com';
 const SINGBOX_VERSION = '1.14.8';
@@ -25,6 +25,9 @@ function loadStore() {
 let store = loadStore();
 if (!store.deviceId) store.deviceId = crypto.randomUUID();
 if (!store.settings) store.settings = { autoConnect: false, runAtStartup: false };
+// B5: شماره گزارش presence باید بین اتصال‌ها ماندگار باشد (موبایل آن را در
+// localStorage نگه می‌دارد)؛ پنل sequence کمتر از ۱ را رد می‌کند.
+if (!Number.isSafeInteger(store.presenceSequence) || store.presenceSequence < 0) store.presenceSequence = 0;
 function saveStore() {
   try { fs.mkdirSync(userDataDir, { recursive: true }); fs.writeFileSync(storePath, JSON.stringify(store, null, 2)); } catch (e) { console.error('store save failed', e); }
 }
@@ -53,15 +56,18 @@ function singboxExePath() {
 //   POST /api/mobile?action=payment-create {planId} -> {paymentId, paymentUrl, ...}
 //   GET  /api/mobile?action=devices  (Bearer)
 //   GET  /api/health -> {status:'ok', database:'connected'}
-async function panelFetch(action, { method = 'GET', body = null, auth = false } = {}) {
-  const bases = [store.settings.panelBase || PANEL_PRIMARY, PANEL_FALLBACK]
+async function panelFetch(action, { method = 'GET', body = null, auth = false, query = null } = {}) {
+  const bases = [PANEL_PRIMARY, PANEL_FALLBACK]
     .filter((b, i, a) => a.indexOf(b) === i);
   let lastError = null;
   for (const base of bases) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 15000);
-      const res = await fetch(`${base}/api/mobile?action=${encodeURIComponent(action)}`, {
+      const qs = query
+        ? '&' + new URLSearchParams(query).toString()
+        : '';
+      const res = await fetch(`${base}/api/mobile?action=${encodeURIComponent(action)}${qs}`, {
         method,
         signal: ctrl.signal,
         headers: {
@@ -74,7 +80,9 @@ async function panelFetch(action, { method = 'GET', body = null, auth = false } 
       const text = await res.text();
       let data = null;
       try { data = JSON.parse(text); } catch { data = { message: text || `خطای سرور (${res.status})` }; }
-      if (res.status === 401) { store.token = null; store.user = null; saveStore(); }
+      // B7: مثل موبایل (clearAccount) با 401 باید به صفحه ورود برگردیم؛
+      // فقط پاک‌کردن توکن کافی نیست، رندرر را هم خبر می‌کنیم.
+      if (res.status === 401) { store.token = null; store.user = null; saveStore(); broadcastAuthExpired(); }
       return { ok: res.ok, status: res.status, data, base };
     } catch (e) {
       lastError = e; // دامنه بعدی را امتحان کن
@@ -83,17 +91,28 @@ async function panelFetch(action, { method = 'GET', body = null, auth = false } 
   throw new Error(lastError ? `ارتباط با پنل برقرار نشد: ${lastError.message}` : 'ارتباط با پنل برقرار نشد.');
 }
 
+// B21: سلامت پنل تا ۶۰ ثانیه کش می‌شود تا settings:get در هر فراخوانی
+// تا ۲۰ ثانیه معطل نماند و راه‌اندازی کند نشود.
+let healthCache = null;
+let healthCacheAt = 0;
 async function panelHealth() {
+  if (healthCache && Date.now() - healthCacheAt < 60000) return healthCache;
   for (const base of [PANEL_PRIMARY, PANEL_FALLBACK]) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 10000);
       const res = await fetch(`${base}/api/health`, { signal: ctrl.signal });
       clearTimeout(timer);
-      if (res.ok) return { ok: true, base, data: await res.json().catch(() => ({})) };
+      if (res.ok) {
+        healthCache = { ok: true, base, data: await res.json().catch(() => ({})) };
+        healthCacheAt = Date.now();
+        return healthCache;
+      }
     } catch { /* بعدی */ }
   }
-  return { ok: false };
+  healthCache = { ok: false };
+  healthCacheAt = Date.now();
+  return healthCache;
 }
 
 // ---------- پروکسی سیستم ویندوز (فقط win32) ----------
@@ -129,7 +148,24 @@ async function setSystemProxy(enable) {
 let singboxProc = null;
 let vpnState = { connected: false, proxyName: null, startedAt: null, error: null };
 let presenceTimer = null;
-let presenceSequence = 0;
+// B18: شماره نسل اتصال؛ logout آن را زیاد می‌کند تا پاسخ دیررس یک اتصال
+// در حال انجام بعد از خروج نتواند پروکسی را روشن کند.
+let connectGeneration = 0;
+// B5: cumulativeBytes فقط وقتی فرستاده می‌شود که مقدار واقعی داشته باشیم؛
+// sing-box در این نسخه آمار rx/tx در اختیار main نمی‌گذارد (شکاف باقی‌مانده).
+let cumulativeBytesKnown = null;
+
+function validateProxy(proxy) {
+  // مثل parseServerProxy موبایل (ui.js): هاست غیرخالی بدون فاصله،
+  // پورت عدد صحیح ۱ تا ۶۵۵۳۵.
+  if (!proxy || typeof proxy !== 'object') return 'مشخصات ساکس دریافتی از سرور معتبر نیست.';
+  const port = Number(proxy.port);
+  if (typeof proxy.host !== 'string' || !proxy.host.trim() || /\s/.test(proxy.host) ||
+      !Number.isInteger(port) || port < 1 || port > 65535) {
+    return 'مشخصات ساکس دریافتی از سرور معتبر نیست.';
+  }
+  return null;
+}
 
 function waitForPort(port, timeoutMs = 8000) {
   return new Promise((resolve) => {
@@ -164,8 +200,13 @@ function singboxConfigFor(proxy) {
 async function reportPresence(connected) {
   if (!store.token) return;
   try {
-    presenceSequence += 1;
-    await panelFetch('presence', { method: 'POST', auth: true, body: { connected, sequence: presenceSequence } });
+    // B5: شماره گزارش در aria-store.json ماندگار است و هر بار زیاد می‌شود؛
+    // پنل sequence کمتر از ۱ را رد می‌کند.
+    store.presenceSequence = (store.presenceSequence || 0) + 1;
+    saveStore();
+    const body = { connected, sequence: store.presenceSequence };
+    if (cumulativeBytesKnown !== null) body.cumulativeBytes = cumulativeBytesKnown;
+    await panelFetch('presence', { method: 'POST', auth: true, body });
   } catch (e) { console.error('presence failed', e.message); }
 }
 
@@ -175,48 +216,79 @@ function startPresenceHeartbeat() {
 }
 function stopPresenceHeartbeat() { if (presenceTimer) { clearInterval(presenceTimer); presenceTimer = null; } }
 
+async function startSingboxWithProxy(proxy, generation) {
+  // اجرای sing-box با یک پروکسی اعتبارسنجی‌شده + پروکسی سیستم.
+  // generation برای لغو اتصال در حال انجام است (B18).
+  const exe = singboxExePath();
+  if (!fs.existsSync(exe)) {
+    return { ok: false, message: 'هسته sing-box پیدا نشد. از تنظیمات «دانلود هسته sing-box» را بزنید.', needSingbox: true };
+  }
+  fs.writeFileSync(singboxConfigPath, JSON.stringify(singboxConfigFor(proxy), null, 2));
+  await vpnDisconnectSilent();
+  if (generation !== undefined && generation !== connectGeneration) return { ok: false, cancelled: true, message: 'اتصال لغو شد.' };
+  singboxProc = spawn(exe, ['run', '-c', singboxConfigPath], { windowsHide: true });
+  singboxProc.on('error', (e) => { vpnState = { connected: false, error: e.message }; broadcastVpn(); });
+  singboxProc.on('exit', (code) => {
+    // B2: کرش sing-box نباید پروکسی سیستم را روی درگاه مرده روشن رها کند؛
+    // اگر هنوز متصل بودیم، پروکسی را خاموش و آفلاین را گزارش می‌کنیم.
+    if (vpnState.connected) {
+      vpnState = { connected: false, error: `هسته sing-box متوقف شد (کد ${code})` };
+      broadcastVpn();
+      stopPresenceHeartbeat();
+      setSystemProxy(false).catch(() => {});
+      reportPresence(false).catch(() => {});
+    }
+  });
+  const up = await waitForPort(LOCAL_PORT, 10000);
+  if (generation !== undefined && generation !== connectGeneration) {
+    await vpnDisconnectSilent();
+    return { ok: false, cancelled: true, message: 'اتصال لغو شد.' };
+  }
+  if (!up || singboxProc.exitCode !== null) {
+    await vpnDisconnectSilent();
+    return { ok: false, message: 'هسته sing-box بالا نیامد. دوباره تلاش کنید یا لاگ را بررسی کنید.' };
+  }
+  const px = await setSystemProxy(true);
+  if (!px.ok) {
+    await vpnDisconnectSilent();
+    return { ok: false, message: `تنظیم پروکسی سیستم ویندوز ناموفق بود: ${px.error || ''}` };
+  }
+  return { ok: true };
+}
+
 async function vpnConnect() {
   if (vpnState.connected) return { ok: true, ...vpnState };
   if (process.platform !== 'win32') {
     return { ok: false, message: 'اتصال VPN فقط روی ویندوز تست و پشتیبانی می‌شود؛ این نسخه روی لینوکس اجرا شده است.' };
   }
   if (!store.token) return { ok: false, message: 'برای اتصال اول وارد حساب شوید.' };
-  const exe = singboxExePath();
-  if (!fs.existsSync(exe)) {
-    return { ok: false, message: 'هسته sing-box پیدا نشد. از تنظیمات «دانلود هسته sing-box» را بزنید.', needSingbox: true };
-  }
+  const generation = ++connectGeneration;
   try {
-    // ۱) رزرو اتصال در پنل (بررسی اشتراک، محدودیت دستگاه، حالت تعمیرات)
-    const reserved = await panelFetch('connect', { method: 'POST', auth: true, body: { deviceId: store.deviceId } });
-    if (!reserved.ok) return { ok: false, message: reserved.data?.message || 'پنل اجازه اتصال نداد.' };
+    // B1: ترتیب درست مثل موبایل (toggleConnection در ui.js):
+    // ۱) بررسی اشتراک ۲) گرفتن پروکسی و اعتبارسنجی آن ۳) رزرو اتصال در پنل.
+    // رزرو قبل از گرفتن پروکسی، در صورت خطا یک جای دستگاه را تا ۹۰ ثانیه اشغال می‌کند.
+    const usage = await panelFetch('usage', { auth: true });
+    if (generation !== connectGeneration) return { ok: false, cancelled: true, message: 'اتصال لغو شد.' };
+    if (usage.ok && usage.data && usage.data.canConnect === false) {
+      return { ok: false, message: usage.data.message || 'اشتراک شما اجازه اتصال نمی‌دهد.' };
+    }
     // ۲) گرفتن یک پروکسی SOCKS5 فعال از پنل (هرگز پروکسی ثابت در سورس نیست)
     const proxyRes = await panelFetch('proxy', { auth: true });
+    if (generation !== connectGeneration) return { ok: false, cancelled: true, message: 'اتصال لغو شد.' };
     if (!proxyRes.ok) return { ok: false, message: proxyRes.data?.message || 'پروکسی فعالی از پنل دریافت نشد.' };
     const proxy = proxyRes.data;
-    if (!proxy.host || !proxy.port) return { ok: false, message: 'پاسخ پروکسی پنل ناقص بود.' };
+    const proxyError = validateProxy(proxy);
+    if (proxyError) return { ok: false, message: proxyError };
     store.lastProxy = { name: proxy.name, host: proxy.host, port: proxy.port, proxyId: proxy.proxyId };
     saveStore();
-    // ۳) ساخت کانفیگ sing-box و اجرا
-    fs.writeFileSync(singboxConfigPath, JSON.stringify(singboxConfigFor(proxy), null, 2));
-    await vpnDisconnectSilent();
-    singboxProc = spawn(exe, ['run', '-c', singboxConfigPath], { windowsHide: true });
-    singboxProc.on('error', (e) => { vpnState = { connected: false, error: e.message }; broadcastVpn(); });
-    singboxProc.on('exit', (code) => {
-      if (vpnState.connected) { vpnState = { connected: false, error: `هسته sing-box متوقف شد (کد ${code})` }; broadcastVpn(); }
-    });
-    const up = await waitForPort(LOCAL_PORT, 10000);
-    if (!up || singboxProc.exitCode !== null) {
-      await vpnDisconnectSilent();
-      return { ok: false, message: 'هسته sing-box بالا نیامد. دوباره تلاش کنید یا لاگ را بررسی کنید.' };
-    }
-    // ۴) پروکسی سیستم ویندوز -> 127.0.0.1:10808
-    const px = await setSystemProxy(true);
-    if (!px.ok) {
-      await vpnDisconnectSilent();
-      return { ok: false, message: `تنظیم پروکسی سیستم ویندوز ناموفق بود: ${px.error || ''}` };
-    }
+    // ۳) رزرو اتصال در پنل (بررسی اشتراک، محدودیت دستگاه، حالت تعمیرات)
+    const reserved = await panelFetch('connect', { method: 'POST', auth: true, body: { deviceId: store.deviceId } });
+    if (generation !== connectGeneration) return { ok: false, cancelled: true, message: 'اتصال لغو شد.' };
+    if (!reserved.ok) return { ok: false, message: reserved.data?.message || 'پنل اجازه اتصال نداد.' };
+    // ۴) اجرای sing-box + پروکسی سیستم
+    const started = await startSingboxWithProxy(proxy, generation);
+    if (!started.ok) return started;
     vpnState = { connected: true, proxyName: proxy.name || 'سرور', startedAt: Date.now(), error: null };
-    presenceSequence = 0;
     await reportPresence(true);
     startPresenceHeartbeat();
     broadcastVpn();
@@ -227,8 +299,29 @@ async function vpnConnect() {
   }
 }
 
+// اتصال مهمان با کد تلگرام: بدون حساب و بدون رزرو پنل؛ فقط با پروکسی‌ای که
+// خود پنل در پاسخ guest-connect برگردانده باشد (اعتبارسنجی مثل موبایل).
+async function vpnGuestConnect(proxy) {
+  if (vpnState.connected) return { ok: true, ...vpnState };
+  if (process.platform !== 'win32') {
+    return { ok: false, message: 'اتصال VPN فقط روی ویندوز تست و پشتیبانی می‌شود.' };
+  }
+  const proxyError = validateProxy(proxy);
+  if (proxyError) return { ok: false, message: proxyError };
+  const generation = ++connectGeneration;
+  const started = await startSingboxWithProxy(proxy, generation);
+  if (!started.ok) return started;
+  store.lastProxy = { name: proxy.name, host: proxy.host, port: proxy.port, proxyId: proxy.proxyId };
+  saveStore();
+  vpnState = { connected: true, proxyName: proxy.name || 'سرور مهمان', startedAt: Date.now(), error: null };
+  broadcastVpn();
+  return { ok: true, ...vpnState, proxy };
+}
+
 async function vpnDisconnectSilent() {
   stopPresenceHeartbeat();
+  // وضعیت را اول قطع می‌کنیم تا هندلر exit sing-box (B2) دوباره گزارش ندهد.
+  vpnState.connected = false;
   try { await setSystemProxy(false); } catch { /* نادیده */ }
   if (singboxProc && !singboxProc.killed) {
     try { singboxProc.kill(); } catch { /* نادیده */ }
@@ -246,6 +339,11 @@ async function vpnDisconnect() {
 
 function broadcastVpn() {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send('vpn:event', { ...vpnState });
+}
+
+// B7: خبر انقضای نشست به رندرر تا به صفحه ورود برگردد.
+function broadcastAuthExpired() {
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('auth:expired');
 }
 
 // ---------- پنجره ----------
@@ -276,7 +374,25 @@ app.whenReady().then(() => {
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('before-quit', async () => { await vpnDisconnectSilent(); });
+let quitting = false;
+app.on('before-quit', (e) => {
+  // B3: Electron هندلر async در before-quit را منتظر نمی‌ماند؛ پس
+  // اول پروکسی را به‌صورت هم‌زمان خاموش می‌کنیم، بعد خروج را نگه می‌داریم
+  // تا قطع اتصال (با گزارش آفلاین، B4) کامل شود و بعد خودمان خارج می‌شویم.
+  if (quitting) return;
+  if (process.platform === 'win32') {
+    try {
+      execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+        `Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings' -Name ProxyEnable -Value 0; ${PROXY_REFRESH_PS}`],
+        { timeout: 8000, windowsHide: true });
+    } catch { /* پاک‌سازی async پایین انجام می‌شود */ }
+  }
+  if (vpnState.connected || singboxProc) {
+    e.preventDefault();
+    quitting = true;
+    vpnDisconnect().catch(() => {}).finally(() => app.quit());
+  }
+});
 
 // ---------- IPC ----------
 ipcMain.handle('auth:login', async (_e, { identity, password }) => {
@@ -294,12 +410,17 @@ ipcMain.handle('auth:register', async (_e, { name, identity, password }) => {
     if (!r.ok) return { ok: false, message: r.data?.message || 'ثبت‌نام ناموفق بود.' };
     store.token = r.data.token; store.user = { id: r.data.id, name: r.data.name, username: r.data.username };
     saveStore();
-    return { ok: true, user: store.user, trialGranted: !!r.data.trialGranted };
+    // B11: پیام‌های آزمایشی موبایل را هم برمی‌گردانیم.
+    return { ok: true, user: store.user, trialGranted: !!r.data.trialGranted, trialAlreadyUsed: !!r.data.trialAlreadyUsed };
   } catch (e) { return { ok: false, message: e.message }; }
 });
 ipcMain.handle('auth:logout', async () => {
-  try { if (store.token) await panelFetch('logout', { method: 'POST', auth: true }); } catch { /* نادیده */ }
+  // B18: اتصال در حال انجام را لغو کن تا پاسخ دیررس بعد از خروج پروکسی را روشن نکند.
+  connectGeneration += 1;
+  // B4: اول قطع اتصال (گزارش آفلاین به پنل می‌رسد)، بعد خروج از سرور؛
+  // برعکسش باعث 401 در گزارش آفلاین می‌شد.
   await vpnDisconnect();
+  try { if (store.token) await panelFetch('logout', { method: 'POST', auth: true }); } catch { /* نادیده */ }
   store.token = null; store.user = null; saveStore();
   return { ok: true };
 });
@@ -325,13 +446,77 @@ ipcMain.handle('panel:devices', async () => {
   try { const r = await panelFetch('devices', { auth: true }); return r.ok ? { ok: true, devices: r.data } : { ok: false, message: r.data?.message }; }
   catch (e) { return { ok: false, message: e.message }; }
 });
+// B16: خروج یک دستگاه؛ پنل deviceId را ۶۴ نویسه هگز می‌خواهد و
+// revokedCurrent یعنی نشست همین دستگاه باطل شده است (مثل موبایل).
+ipcMain.handle('panel:device-logout', async (_e, { deviceId }) => {
+  if (!/^[a-f0-9]{64}$/i.test(String(deviceId || ''))) {
+    return { ok: false, message: 'شناسه دستگاه معتبر نیست.' };
+  }
+  try {
+    const r = await panelFetch('device-logout', { method: 'POST', auth: true, body: { deviceId } });
+    if (!r.ok) return { ok: false, message: r.data?.message };
+    if (r.data?.revokedCurrent) {
+      connectGeneration += 1;
+      await vpnDisconnect();
+      store.token = null; store.user = null; saveStore();
+      broadcastAuthExpired();
+    }
+    return { ok: true, revokedCurrent: !!r.data?.revokedCurrent };
+  } catch (e) { return { ok: false, message: e.message }; }
+});
 ipcMain.handle('panel:payment-create', async (_e, { planId }) => {
   try {
     const r = await panelFetch('payment-create', { method: 'POST', auth: true, body: { planId } });
     return r.ok ? { ok: true, payment: r.data } : { ok: false, message: r.data?.message };
   } catch (e) { return { ok: false, message: e.message }; }
 });
+// B13: بررسی وضعیت یک پرداخت؛ پنل paymentId را UUID می‌خواهد.
+ipcMain.handle('panel:payment-status', async (_e, { paymentId }) => {
+  if (!/^[0-9a-f-]{36}$/i.test(String(paymentId || ''))) {
+    return { ok: false, message: 'شناسه فاکتور معتبر نیست.' };
+  }
+  try {
+    const r = await panelFetch('payment-status', { auth: true, query: { paymentId } });
+    return r.ok ? { ok: true, payment: r.data } : { ok: false, message: r.data?.message };
+  } catch (e) { return { ok: false, message: e.message }; }
+});
+// B14: پشتیبانی — خواندن گفت‌وگو (GET) و فرستادن پیام (POST {message})؛
+// پنل پیام را حداکثر ۴۰۰۰ نویسه می‌پذیرد.
+ipcMain.handle('panel:chat-get', async () => {
+  try { const r = await panelFetch('chat', { auth: true }); return r.ok ? { ok: true, messages: r.data } : { ok: false, message: r.data?.message }; }
+  catch (e) { return { ok: false, message: e.message }; }
+});
+ipcMain.handle('panel:chat-send', async (_e, { message }) => {
+  const text = String(message || '').trim();
+  if (!text || text.length > 4000) return { ok: false, message: 'پیام باید بین ۱ تا ۴۰۰۰ نویسه باشد.' };
+  try {
+    const r = await panelFetch('chat', { method: 'POST', auth: true, body: { message: text } });
+    return r.ok ? { ok: true, data: r.data } : { ok: false, message: r.data?.message };
+  } catch (e) { return { ok: false, message: e.message }; }
+});
+// B14: اتصال مهمان با کد ۱۰ حرفی تلگرام (POST {code}، بدون ورود).
+// پاسخ پنل را دست‌نخورده برمی‌گردانیم؛ رندرر بر اساس آنچه پنل داده
+// (توکن / پروکسی / پیام) تصمیم می‌گیرد — شکل پاسخ در موبایل کامل
+// مستند نشده و نباید حدس زده شود.
+ipcMain.handle('panel:guest-connect', async (_e, { code }) => {
+  const clean = String(code || '').trim();
+  if (!clean) return { ok: false, message: 'کد اتصال را وارد کنید.' };
+  try {
+    const r = await panelFetch('guest-connect', { method: 'POST', body: { code: clean } });
+    if (!r.ok) return { ok: false, message: r.data?.message };
+    const data = r.data || {};
+    // اگر پنل توکن برگرداند، مثل ورود معمولی نشست را ذخیره می‌کنیم.
+    if (data.token) {
+      store.token = data.token;
+      store.user = { id: data.id, name: data.name, username: data.username };
+      saveStore();
+      return { ok: true, data, hasToken: true, user: store.user };
+    }
+    return { ok: true, data };
+  } catch (e) { return { ok: false, message: e.message }; }
+});
 ipcMain.handle('vpn:connect', async () => vpnConnect());
+ipcMain.handle('vpn:guest-connect', async (_e, proxy) => vpnGuestConnect(proxy));
 ipcMain.handle('vpn:disconnect', async () => vpnDisconnect());
 ipcMain.handle('vpn:status', async () => ({ ...vpnState, singboxPresent: fs.existsSync(singboxExePath()), platform: process.platform }));
 ipcMain.handle('settings:get', async () => ({
