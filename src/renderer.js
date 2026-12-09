@@ -32,6 +32,7 @@ const state = {
   guest: false,
   guestProxy: null,
   paymentPollInt: null,
+  traffic: { rx: 0, tx: 0, source: 'none' }, // clash | panel | none
 };
 
 function showScreen(name) {
@@ -122,9 +123,19 @@ function renderHome() {
     // B15: هشدار قفل Muse.
     $('muse-lock-warning').classList.toggle('hidden', !museActive());
   }
-  // B9: rx/tx از sing-box در دسترس نیست؛ مقدار جعل نمی‌کنیم.
-  $('stat-rx').textContent = '—';
-  $('stat-tx').textContent = '—';
+  // کارت‌های rx/tx: عدد واقعی جلسه از Clash API sing-box (هر ۲ ثانیه).
+  // اگر Clash API نباشد (source === 'panel')، مصرف کل اشتراک از پنل
+  // نشان داده می‌شود و برچسبش واضح است؛ هیچ عددی جعل نمی‌شود.
+  if (state.traffic.source === 'clash') {
+    $('stat-rx').textContent = fmtMB(state.traffic.rx);
+    $('stat-tx').textContent = fmtMB(state.traffic.tx);
+  } else if (state.traffic.source === 'panel' && u) {
+    $('stat-rx').textContent = fmtMB(u.subscriptionUsedBytes || 0) + ' (کل اشتراک)';
+    $('stat-tx').textContent = '—';
+  } else {
+    $('stat-rx').textContent = '—';
+    $('stat-tx').textContent = '—';
+  }
 }
 
 async function refreshUsage() {
@@ -321,6 +332,7 @@ async function doDisconnect() {
   await window.aria.disconnect();
   state.connected = false;
   state.connectPhase = 'offline';
+  state.traffic = { rx: 0, tx: 0, source: 'none' };
   stopTimer();
   renderHome();
   if (!state.guest) await refreshUsage();
@@ -512,6 +524,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   window.aria.onVpnEvent((st) => {
     if (!st.connected && state.connected) { state.connected = false; state.connectPhase = 'offline'; stopTimer(); renderHome(); }
     if (st.error) showError('home-error', st.error);
+  });
+  // ترافیک زنده جلسه از Clash API (هر ۲ ثانیه از main می‌رسد).
+  window.aria.onTraffic((t) => {
+    if (!t) return;
+    state.traffic = { rx: t.rx || 0, tx: t.tx || 0, source: t.source || 'none' };
+    renderHome();
   });
   window.aria.onAutoConnect(() => { if (!state.connected) doConnect(); });
   // B7: انقضای نشست — مثل clearAccount موبایل به صفحه ورود برگرد.

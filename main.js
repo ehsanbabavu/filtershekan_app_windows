@@ -7,11 +7,12 @@ const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFile, execFileSync } = require('child_process');
 
-const APP_VERSION = '1.0.1';
+const APP_VERSION = '1.0.2';
 const PANEL_PRIMARY = 'https://filter.copilot-microsoft.ir';
 const PANEL_FALLBACK = 'https://panel-filtershekan.onrender.com';
 const SINGBOX_VERSION = '1.14.8';
 const LOCAL_PORT = 10808; // درگاه mixed inbound محلی sing-box
+const CLASH_PORT = 20123; // درگاه Clash API محلی sing-box برای آمار ترافیک (GET /connections)
 
 const userDataDir = app.getPath('userData');
 const storePath = path.join(userDataDir, 'aria-store.json');
@@ -151,9 +152,67 @@ let presenceTimer = null;
 // B18: شماره نسل اتصال؛ logout آن را زیاد می‌کند تا پاسخ دیررس یک اتصال
 // در حال انجام بعد از خروج نتواند پروکسی را روشن کند.
 let connectGeneration = 0;
-// B5: cumulativeBytes فقط وقتی فرستاده می‌شود که مقدار واقعی داشته باشیم؛
-// sing-box در این نسخه آمار rx/tx در اختیار main نمی‌گذارد (شکاف باقی‌مانده).
+// B5 + کارت‌های rx/tx: cumulativeBytes فقط وقتی فرستاده می‌شود که مقدار
+// واقعی داشته باشیم. آمار از Clash API داخلی sing-box می‌آید:
+// GET http://127.0.0.1:20123/connections -> {download, upload} تجمعی از
+// زمان شروع sing-box. /traffic فقط دلتا استریم می‌کند و مناسب نیست.
 let cumulativeBytesKnown = null;
+// ترافیک جلسه: baseline اولین snapshot، بعد rx/tx = مقدار فعلی منهای baseline.
+let clashSecret = null;
+let clashApiAvailable = false;
+let trafficBaseline = null; // {down, up} یا null
+let sessionTraffic = { rx: 0, tx: 0, source: 'none' }; // source: clash | panel | none
+let trafficTimer = null;
+
+function broadcastTraffic() {
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('traffic:event', { ...sessionTraffic });
+}
+async function fetchClashConnections() {
+  // GET /connections با secret تصادفی جلسه؛ بدون secret هم 401 می‌دهد.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const res = await fetch(`http://127.0.0.1:${CLASH_PORT}/connections`, {
+      signal: ctrl.signal,
+      headers: clashSecret ? { Authorization: `Bearer ${clashSecret}` } : {},
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch { clearTimeout(timer); return null; }
+}
+function stopTrafficPolling() {
+  if (trafficTimer) { clearInterval(trafficTimer); trafficTimer = null; }
+}
+async function startTrafficPolling() {
+  stopTrafficPolling();
+  // یک بار snapshot بگیر تا هم زنده‌بودن Clash API ثابت شود و هم baseline.
+  const snap = await fetchClashConnections();
+  if (!snap || typeof snap.download !== 'number' || typeof snap.upload !== 'number') {
+    // Fallback صادقانه: Clash API در این باینری نیست؛ عدد جعل نمی‌کنیم.
+    // کارت‌ها مصرف کل اشتراک از پنل را نشان می‌دهند (در رندرر).
+    clashApiAvailable = false;
+    trafficBaseline = null;
+    sessionTraffic = { rx: 0, tx: 0, source: 'panel' };
+    broadcastTraffic();
+    return false;
+  }
+  clashApiAvailable = true;
+  trafficBaseline = { down: snap.download, up: snap.upload };
+  sessionTraffic = { rx: 0, tx: 0, source: 'clash' };
+  cumulativeBytesKnown = 0;
+  broadcastTraffic();
+  trafficTimer = setInterval(async () => {
+    const s = await fetchClashConnections();
+    if (!s || typeof s.download !== 'number' || typeof s.upload !== 'number') return;
+    sessionTraffic.rx = Math.max(0, s.download - trafficBaseline.down);
+    sessionTraffic.tx = Math.max(0, s.upload - trafficBaseline.up);
+    sessionTraffic.source = 'clash';
+    cumulativeBytesKnown = sessionTraffic.rx + sessionTraffic.tx;
+    broadcastTraffic();
+  }, 2000);
+  return true;
+}
 
 function validateProxy(proxy) {
   // مثل parseServerProxy موبایل (ui.js): هاست غیرخالی بدون فاصله،
@@ -185,6 +244,9 @@ function waitForPort(port, timeoutMs = 8000) {
 function singboxConfigFor(proxy) {
   return {
     log: { level: 'warn', timestamp: true },
+    // آمار ترافیک: Clash API داخلی روی 127.0.0.1:20123 با secret تصادفی
+    // جلسه (فقط در حافظه، هرگز در ریپو یا لاگ نوشته نمی‌شود).
+    experimental: { clash_api: { external_controller: `127.0.0.1:${CLASH_PORT}`, secret: clashSecret || undefined } },
     inbounds: [{ type: 'mixed', tag: 'mixed-in', listen: '127.0.0.1', listen_port: LOCAL_PORT }],
     outbounds: [
       {
@@ -223,6 +285,12 @@ async function startSingboxWithProxy(proxy, generation) {
   if (!fs.existsSync(exe)) {
     return { ok: false, message: 'هسته sing-box پیدا نشد. از تنظیمات «دانلود هسته sing-box» را بزنید.', needSingbox: true };
   }
+  // secret تصادفی جلسه برای Clash API؛ قبل از نوشتن کانفیگ ساخته می‌شود.
+  clashSecret = crypto.randomBytes(16).toString('hex');
+  clashApiAvailable = false;
+  trafficBaseline = null;
+  sessionTraffic = { rx: 0, tx: 0, source: 'none' };
+  cumulativeBytesKnown = null;
   fs.writeFileSync(singboxConfigPath, JSON.stringify(singboxConfigFor(proxy), null, 2));
   await vpnDisconnectSilent();
   if (generation !== undefined && generation !== connectGeneration) return { ok: false, cancelled: true, message: 'اتصال لغو شد.' };
@@ -235,6 +303,7 @@ async function startSingboxWithProxy(proxy, generation) {
       vpnState = { connected: false, error: `هسته sing-box متوقف شد (کد ${code})` };
       broadcastVpn();
       stopPresenceHeartbeat();
+      stopTrafficPolling();
       setSystemProxy(false).catch(() => {});
       reportPresence(false).catch(() => {});
     }
@@ -247,6 +316,14 @@ async function startSingboxWithProxy(proxy, generation) {
   if (!up || singboxProc.exitCode !== null) {
     await vpnDisconnectSilent();
     return { ok: false, message: 'هسته sing-box بالا نیامد. دوباره تلاش کنید یا لاگ را بررسی کنید.' };
+  }
+  // آمار ترافیک را قبل از روشن‌کردن پروکسی سیستم شروع کن تا baseline
+  // درست باشد؛ اگر Clash API نباشد، startTrafficPolling خودش به
+  // fallback پنل می‌رود و عدد جعل نمی‌شود.
+  await startTrafficPolling();
+  if (generation !== undefined && generation !== connectGeneration) {
+    await vpnDisconnectSilent();
+    return { ok: false, cancelled: true, message: 'اتصال لغو شد.' };
   }
   const px = await setSystemProxy(true);
   if (!px.ok) {
@@ -320,6 +397,9 @@ async function vpnGuestConnect(proxy) {
 
 async function vpnDisconnectSilent() {
   stopPresenceHeartbeat();
+  stopTrafficPolling();
+  // sessionTraffic را اینجا صفر نمی‌کنیم؛ vpnDisconnect اول reportPresence(false)
+  // را با آخرین cumulativeBytes می‌فرستد و بعد صفر می‌کند.
   // وضعیت را اول قطع می‌کنیم تا هندلر exit sing-box (B2) دوباره گزارش ندهد.
   vpnState.connected = false;
   try { await setSystemProxy(false); } catch { /* نادیده */ }
@@ -332,6 +412,11 @@ async function vpnDisconnectSilent() {
 async function vpnDisconnect() {
   await vpnDisconnectSilent();
   if (store.token) await reportPresence(false);
+  // حالا که گزارش نهایی رفت، ترافیک جلسه را صفر کن تا جلسه بعدی از صفر شروع شود.
+  sessionTraffic = { rx: 0, tx: 0, source: 'none' };
+  cumulativeBytesKnown = null;
+  clashApiAvailable = false;
+  broadcastTraffic();
   vpnState = { connected: false, proxyName: null, startedAt: null, error: null };
   broadcastVpn();
   return { ok: true };
@@ -519,6 +604,7 @@ ipcMain.handle('vpn:connect', async () => vpnConnect());
 ipcMain.handle('vpn:guest-connect', async (_e, proxy) => vpnGuestConnect(proxy));
 ipcMain.handle('vpn:disconnect', async () => vpnDisconnect());
 ipcMain.handle('vpn:status', async () => ({ ...vpnState, singboxPresent: fs.existsSync(singboxExePath()), platform: process.platform }));
+ipcMain.handle('vpn:traffic', async () => ({ ...sessionTraffic, clashApiAvailable }));
 ipcMain.handle('settings:get', async () => ({
   settings: store.settings, user: store.user || null, loggedIn: !!store.token,
   lastProxy: store.lastProxy || null, health: await panelHealth(),

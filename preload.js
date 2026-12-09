@@ -22,7 +22,10 @@ contextBridge.exposeInMainWorld('aria', {
   connect: () => ipcRenderer.invoke('vpn:connect'),
   disconnect: () => ipcRenderer.invoke('vpn:disconnect'),
   vpnStatus: () => ipcRenderer.invoke('vpn:status'),
+  vpnTraffic: () => ipcRenderer.invoke('vpn:traffic'),
   onVpnEvent: (cb) => ipcRenderer.on('vpn:event', (_e, data) => cb(data)),
+  // کارت‌های rx/tx: main هر ۲ ثانیه traffic:event می‌فرستد.
+  onTraffic: (cb) => ipcRenderer.on('traffic:event', (_e, data) => cb(data)),
 
   // تنظیمات و سیستم
   settingsGet: () => ipcRenderer.invoke('settings:get'),
