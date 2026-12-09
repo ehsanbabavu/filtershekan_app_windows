@@ -4,6 +4,7 @@ executableName: Ariya_connect
 artifactName: Ariya_connect_Setup-${version}.exe
 directories:
   output: dist
+afterPack: scripts/after-pack.js
 files:
   - main.js
   - preload.js
@@ -15,8 +16,11 @@ files:
 extraResources:
   - from: resources/sing-box.exe
     to: sing-box.exe
-  - from: resources/vc_redist.x64.exe
-    to: vc_redist.x64.exe
+  # vc_redist is intentionally NOT bundled: Electron ships its own
+  # runtime and sing-box is a Go binary, so the app does not use the
+  # VC++ runtime. Bundling it (25 MB) pushed the installer over the
+  # ~120 MB limit for uploading the file to GitHub. The installer macro
+  # still installs it silently if a copy is present next to the setup.
   - from: resources/wintun.dll
     to: wintun.dll
 win:
