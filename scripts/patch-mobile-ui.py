@@ -3,8 +3,8 @@
 
 Only the Windows copy is patched; the mobile source is untouched.
 Patches:
- 1. API_BASE: Vercel panel -> filter.copilot-microsoft.ir (primary Windows panel).
-    The Native.panelRequest fallback below reaches the Render panel too.
+ 1. API_BASE is left as the Vercel panel (same as mobile). All parts
+    of the app use only the Vercel panel; there is no Render fallback.
  2. panelFetch fallback: Android's synchronous Native.panelRequest cannot
     exist in Electron, so fall back to the async window.aria.panelRequest
     (main-process fetch, bypasses the system proxy).
@@ -15,9 +15,7 @@ root = pathlib.Path(__file__).resolve().parent.parent / 'src' / 'mobile'
 ui = root / 'ui.js'
 text = ui.read_text(encoding='utf-8')
 assert "const API_BASE = 'https://panel-filtershekan1.vercel.app';" in text
-text = text.replace(
-    "const API_BASE = 'https://panel-filtershekan1.vercel.app';",
-    "const API_BASE = 'https://filter.copilot-microsoft.ir'; // Windows: primary panel (Vercel in mobile)")
+# API_BASE stays Vercel (same as mobile); no change needed.
 old_fallback = """    let result;
     try {
       result = JSON.parse(Native.panelRequest(JSON.stringify({

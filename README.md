@@ -53,8 +53,7 @@ electron-builder.yml    تنظیمات build: portable، نام Ariya_connect_Po
 
 ## پنل
 
-- اصلی: https://filter.copilot-microsoft.ir
-- پشتیبان: https://panel-filtershekan.onrender.com
+- پنل (فقط ورسل): https://panel-filtershekan1.vercel.app
 - سلامت: `GET /api/health` → `{"status":"ok","database":"connected"}`
 
 ## محدودیت‌های نسخه ۱٫۰٫۰ (صادقانه)

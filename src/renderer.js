@@ -517,7 +517,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     $('set-msg').textContent = r.ok ? 'هسته sing-box آماده است.' : 'دانلود ناموفق بود. اتصال اینترنت را بررسی کنید.';
     refreshSettings();
   });
-  $('btn-panel-site').addEventListener('click', () => window.aria.openExternal('https://filter.copilot-microsoft.ir'));
+  $('btn-panel-site').addEventListener('click', () => window.aria.openExternal('https://panel-filtershekan1.vercel.app'));
   $('set-autoconnect').addEventListener('change', (e) => window.aria.settingsSet({ autoConnect: e.target.checked }));
   $('set-startup').addEventListener('change', (e) => window.aria.settingsSet({ runAtStartup: e.target.checked }));
 
@@ -553,7 +553,7 @@ async function refreshSettings() {
   const s = await window.aria.settingsGet();
   $('set-autoconnect').checked = !!s.settings?.autoConnect;
   $('set-startup').checked = !!s.settings?.runAtStartup;
-  $('set-panel').textContent = s.health?.base || 'filter.copilot-microsoft.ir';
+  $('set-panel').textContent = s.health?.base || 'panel-filtershekan1.vercel.app';
   $('set-health').textContent = s.health?.ok ? 'سالم ✅' : 'در دسترس نیست ❌';
   const v = await window.aria.vpnStatus();
   $('set-singbox').textContent = v.singboxPresent ? 'نصب شده ✅' : 'نصب نشده ❌';

@@ -7,9 +7,9 @@ const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFile, execFileSync } = require('child_process');
 
-const APP_VERSION = '1.0.4';
-const PANEL_PRIMARY = 'https://filter.copilot-microsoft.ir';
-const PANEL_FALLBACK = 'https://panel-filtershekan.onrender.com';
+const APP_VERSION = '1.0.5';
+// همه بخش‌ها فقط به پنل ورسل وصل‌اند؛ پشتیبان رندر حذف شده است.
+const PANEL_PRIMARY = 'https://panel-filtershekan1.vercel.app';
 const SINGBOX_VERSION = '1.14.8';
 const LOCAL_PORT = 10808; // درگاه mixed inbound محلی sing-box
 const CLASH_PORT = 20123; // درگاه Clash API محلی sing-box برای آمار ترافیک (GET /connections)
@@ -58,8 +58,7 @@ function singboxExePath() {
 //   GET  /api/mobile?action=devices  (Bearer)
 //   GET  /api/health -> {status:'ok', database:'connected'}
 async function panelFetch(action, { method = 'GET', body = null, auth = false, query = null } = {}) {
-  const bases = [PANEL_PRIMARY, PANEL_FALLBACK]
-    .filter((b, i, a) => a.indexOf(b) === i);
+  const bases = [PANEL_PRIMARY];
   let lastError = null;
   for (const base of bases) {
     try {
@@ -98,7 +97,7 @@ let healthCache = null;
 let healthCacheAt = 0;
 async function panelHealth() {
   if (healthCache && Date.now() - healthCacheAt < 60000) return healthCache;
-  for (const base of [PANEL_PRIMARY, PANEL_FALLBACK]) {
+  for (const base of [PANEL_PRIMARY]) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 10000);
@@ -695,7 +694,7 @@ ipcMain.handle('vpn:connect-proxy', async (_e, proxy) => vpnConnectProxy(proxy))
 // fallback به پنل دوم؛ هدرها (از جمله Authorization) همان‌طور که ui.js
 // فرستاده عبور می‌کنند. خروجی همان شکل Native.panelRequest اندروید است.
 ipcMain.handle('panel:request', async (_e, { method = 'GET', path: reqPath, headers = {}, body = null } = {}) => {
-  const bases = [PANEL_PRIMARY, PANEL_FALLBACK];
+  const bases = [PANEL_PRIMARY];
   let lastError = null;
   for (const base of bases) {
     try {

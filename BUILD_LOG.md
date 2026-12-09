@@ -209,4 +209,25 @@
 
 - نسخه ۱.۰.۴ (package.json، package-lock.json، main.js APP_VERSION،
   bridge getVersionCode 10400).
+- ساخته شد 2026-12-09 ساعت 20:14 (۱۱۷ مگابایت، SHA-256
+  `8e62d9543f747a79d8a10cc23ceedbfd6522d287613cf380f9105cb8d2f8e72f`)؛
+  سورس با کامیت `e22138f` روی گیت‌هاب رفت و ریلیز v1.0.4 همان شب منتشر
+  شد (Latest، 116 MB در نمایش گیت‌هاب):
+  https://github.com/ehsanbabavu/filtershekan_app_windows/releases/download/v1.0.4/Ariya_connect_Setup-1.0.4.exe
+  هنوز روی ویندوز واقعی تست نشده است.
+
+## v1.0.5 — پنل اصلی به ورسل تغییر کرد (2026-12-09)
+
+- به درخواست کاربر، همه بخش‌های ویندوز فقط به پنل ورسل
+  (`panel-filtershekan1.vercel.app`) وصل شدند — همان پنلی که اپ موبایل
+  به آن وصل است. پشتیبان رندر کاملاً حذف شد؛ اگر ورسل جواب ندهد، پنل
+  دیگری جایگزین نمی‌شود.
+- تغییر در: `main.js` (PANEL_PRIMARY)، `src/mobile/ui.js` (API_BASE)،
+  `scripts/patch-mobile-ui.py` (دیگر API_BASE را بازنویسی نمی‌کند)،
+  `README.md`.
+- توجه: دیتابیس ورسل و رندر جداست؛ بعد از نصب این نسخه احتمالاً باید
+  دوباره وارد حساب شوید، چون توکن رندر در ورسل معتبر نیست و اشتراک از
+  دیتابیس ورسل خوانده می‌شود.
+- نسخه ۱.۰.۵ (package.json، package-lock.json، main.js APP_VERSION،
+  bridge getVersionCode 10500).
 - هنوز ساخته و منتشر نشده است.
