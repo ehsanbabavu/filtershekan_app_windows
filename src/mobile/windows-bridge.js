@@ -96,7 +96,7 @@
     openUsageAccessSettings() {},
     showSupportNotification(_title, _text, _id) {},
     openMuse() {}, // Muse روی ویندوز نصب نیست؛ بعد از اتصال باز نمی‌شود
-    getVersionCode() { return 10500; }, // v1.0.5 — بررسی آپدیت APK اندروید را خاموش نگه می‌دارد
+    getVersionCode() { return 10600; }, // v1.0.6 — بررسی آپدیت APK اندروید را خاموش نگه می‌دارد
     getAppUpdateProgress() { return '{}'; },
     downloadAppUpdate() {},
     installAppUpdate() { return 0; },

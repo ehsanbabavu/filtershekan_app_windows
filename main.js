@@ -4,12 +4,200 @@ const { app, BrowserWindow, ipcMain, shell, session: electronSession, net: elect
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
+const tls = require('tls');
 const crypto = require('crypto');
 const { spawn, execFile, execFileSync } = require('child_process');
 
-const APP_VERSION = '1.0.5';
+const APP_VERSION = '1.0.6';
 // همه بخش‌ها فقط به پنل ورسل وصل‌اند؛ پشتیبان رندر حذف شده است.
 const PANEL_PRIMARY = 'https://panel-filtershekan1.vercel.app';
+
+// --- پروکسی ثابت برای درخواست‌های پنل (مثل موبایل) ---
+// وقتی مستقیم به پنل ورسل نمی‌رسیم، مثل اپ موبایل (PanelProxy) از دو
+// پروکسی SOCKS5 ثابت استفاده می‌کنیم تا فقط به پنل برسیم. این پروکسی‌ها
+// دقیقاً همان‌هایی هستند که در اپ موبایل کد شده‌اند و اینجا هم مثل
+// موبایل فقط به‌صورت رمزگذاری‌شده ذخیره می‌شوند؛ رمزگشایی فقط در حافظه
+// انجام می‌شود و هیچ‌وقت در لاگ یا فایل نوشته نمی‌شوند. فقط برای مسیر
+// /api/mobile استفاده می‌شوند، نه برای وب‌گردی.
+// هشدار: مثل موبایل، این پروکسی‌ها از فایل exe قابل استخراج‌اند.
+const PANEL_HOST = 'panel-filtershekan1.vercel.app';
+const PANEL_PROXY_KF = [0x3586d81e471e5943n, 0x851476447ba62cdbn, 0x6e779324eecbfe5n, 0x92b71a0a8b910ef6n];
+const PANEL_PROXY_KM = [0xa59f27c9fa10d492n, 0xa7f9c79a87a6444cn, 0x80f86130e73c3bden, 0x3a82e3f3552708dcn];
+const PANEL_PROXY_BLOBS = [
+  [-0x5e, 0x4b, 0x37, -0x39, 0x6f, 0x46, 0x5d, 0x7a, 0x1e, -0x4e, -0x2e, 0x26, -0x7, 0x50, -0x56, 0x34, 0x66, -0x30, 0x4, 0x5, 0x17, 0x7c, 0x2a, 0x16, -0x2f, -0x4d, -0x4b, 0x35, 0x63, 0x12, 0x13, 0x27, -0x7d, 0x1, -0x7e, -0x7a, 0x64, -0x4e, -0x4a],
+  [-0x63, 0x21, -0x28, -0x77, -0x68, 0x20, 0x1a, -0x3e, 0x1, 0x16, -0x61, -0x22, -0x5d, 0x19, -0x38, 0x4a, -0x3b, -0x47, 0x21, 0x24, -0x63, -0x10, -0x3c, 0x6e, -0x34, 0xe, -0xb, 0x39, -0x47, 0x25, -0x44, -0x50, 0x6e, 0x4c, 0x8, -0x1a, 0x43, -0x66, 0x2e],
+];
+let _decodedPanelProxies = null;
+function decodePanelProxies() {
+  if (_decodedPanelProxies) return _decodedPanelProxies;
+  const key = Buffer.alloc(32);
+  for (let i = 0; i < 4; i++) {
+    let v = PANEL_PROXY_KF[i] ^ PANEL_PROXY_KM[i];
+    for (let b = 7; b >= 0; b--) { key[i * 8 + b] = Number(v & 0xFFn); v >>= 8n; }
+  }
+  const out = [];
+  for (let bi = 0; bi < PANEL_PROXY_BLOBS.length; bi++) {
+    const blob = Buffer.from(PANEL_PROXY_BLOBS[bi].map((x) => x & 0xFF));
+    const plain = Buffer.alloc(blob.length);
+    let pos = 0, ctr = 0;
+    while (pos < blob.length) {
+      const d = crypto.createHash('sha256')
+        .update(key)
+        .update(Buffer.from([(bi + 7) & 0xFF]))
+        .update(Buffer.from([(ctr >>> 24) & 0xFF, (ctr >>> 16) & 0xFF, (ctr >>> 8) & 0xFF, ctr & 0xFF]))
+        .digest();
+      const n = Math.min(d.length, blob.length - pos);
+      for (let j = 0; j < n; j++) plain[pos + j] = blob[pos + j] ^ d[j];
+      pos += n; ctr++;
+    }
+    const parts = plain.toString('utf8').split('\x1f');
+    if (parts.length === 4 && parts[0] && Number.isInteger(Number(parts[1])) && Number(parts[1]) > 0 && Number(parts[1]) < 65536) {
+      out.push([parts[0], parts[1], parts[2], parts[3]]);
+    }
+  }
+  _decodedPanelProxies = out;
+  return out;
+}
+
+// خواندن بایت از سوکت با بافر داخلی
+class SocketBuf {
+  constructor(socket) {
+    this.socket = socket;
+    this.buf = Buffer.alloc(0);
+    this.ended = false;
+    this.error = null;
+    this.waiters = [];
+    socket.on('data', (c) => { this.buf = Buffer.concat([this.buf, c]); this._pump(); });
+    socket.on('end', () => { this.ended = true; this._pump(); });
+    socket.on('close', () => { this.ended = true; this._pump(); });
+    socket.on('error', (e) => { this.error = e; this._pump(); });
+  }
+  detach() {
+    this.socket.removeAllListeners('data');
+    this.socket.removeAllListeners('end');
+    this.socket.removeAllListeners('close');
+    this.socket.removeAllListeners('error');
+  }
+  _pump() {
+    for (const w of [...this.waiters]) {
+      if (this.error) { this.waiters.splice(this.waiters.indexOf(w), 1); w.reject(this.error); }
+      else if (w.n === Infinity) {
+        if (this.ended) { this.waiters.splice(this.waiters.indexOf(w), 1); const rest = this.buf; this.buf = Buffer.alloc(0); w.resolve(rest); }
+      } else if (this.buf.length >= w.n) {
+        this.waiters.splice(this.waiters.indexOf(w), 1);
+        const out = this.buf.subarray(0, w.n); this.buf = this.buf.subarray(w.n); w.resolve(Buffer.from(out));
+      } else if (this.ended) { this.waiters.splice(this.waiters.indexOf(w), 1); w.reject(new Error('socks5 closed')); }
+    }
+  }
+  readExact(n) { return new Promise((resolve, reject) => { this.waiters.push({ n, resolve, reject }); this._pump(); }); }
+  readToEnd() { return new Promise((resolve, reject) => { this.waiters.push({ n: Infinity, resolve, reject }); this._pump(); }); }
+}
+function waitSocketEvent(socket, event, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { socket.removeListener(event, ok); socket.removeListener('error', bad); reject(new Error('timeout')); }, timeoutMs);
+    const ok = () => { clearTimeout(timer); socket.removeListener('error', bad); resolve(); };
+    const bad = (e) => { clearTimeout(timer); socket.removeListener(event, ok); reject(e); };
+    socket.once(event, ok); socket.once('error', bad);
+  });
+}
+function decodeChunked(buf) {
+  const out = [];
+  let pos = 0;
+  while (true) {
+    const eol = buf.indexOf('\r\n', pos);
+    if (eol < 0) throw new Error('bad chunked panel response');
+    const size = parseInt(buf.subarray(pos, eol).toString('latin1').split(';')[0].trim(), 16);
+    if (!Number.isFinite(size)) throw new Error('bad chunked panel response');
+    pos = eol + 2;
+    if (size === 0) break;
+    if (pos + size > buf.length) throw new Error('bad chunked panel response');
+    out.push(buf.subarray(pos, pos + size));
+    pos += size + 2;
+  }
+  return Buffer.concat(out);
+}
+function parsePanelHttpResponse(raw) {
+  const headEnd = raw.indexOf('\r\n\r\n');
+  if (headEnd < 0) throw new Error('bad panel response');
+  const head = raw.subarray(0, headEnd).toString('latin1');
+  const lines = head.split('\r\n');
+  const m = lines[0].match(/^HTTP\/\d\.\d\s+(\d{3})/);
+  if (!m) throw new Error('bad panel response');
+  const status = parseInt(m[1], 10);
+  const headers = {};
+  for (const ln of lines.slice(1)) {
+    const i = ln.indexOf(':');
+    if (i > 0) headers[ln.slice(0, i).trim().toLowerCase()] = ln.slice(i + 1).trim();
+  }
+  let bodyBuf = raw.subarray(headEnd + 4);
+  if ((headers['transfer-encoding'] || '').toLowerCase().includes('chunked')) bodyBuf = decodeChunked(bodyBuf);
+  else if (headers['content-length']) bodyBuf = bodyBuf.subarray(0, parseInt(headers['content-length'], 10));
+  if (bodyBuf.length > 5 * 1024 * 1024) throw new Error('panel response too large');
+  return { status, body: bodyBuf.toString('utf8') };
+}
+// یک درخواست پنل از طریق یک پروکسی ثابت (SOCKS5 + TLS)، مثل موبایل
+async function requestViaOneFixedProxy(proxy, { method, path, headers, body, timeoutMs }) {
+  const [host, portStr, user, pass] = proxy;
+  const port = parseInt(portStr, 10);
+  const timeout = Math.min(15000, Math.max(2000, timeoutMs || 15000));
+  const socket = net.connect({ host, port });
+  socket.setTimeout(timeout);
+  socket.on('timeout', () => { try { socket.destroy(); } catch {} });
+  const reader = new SocketBuf(socket);
+  const cleanup = () => { try { socket.destroy(); } catch {} };
+  try {
+    await waitSocketEvent(socket, 'connect', timeout);
+    socket.write(Buffer.from([0x05, 0x01, 0x02]));
+    const greet = await reader.readExact(2);
+    if (greet[0] !== 0x05 || greet[1] !== 0x02) throw new Error('socks5 auth not accepted');
+    const ub = Buffer.from(user, 'utf8'), pb = Buffer.from(pass, 'utf8');
+    socket.write(Buffer.concat([Buffer.from([0x01, ub.length]), ub, Buffer.from([pb.length]), pb]));
+    const auth = await reader.readExact(2);
+    if (auth[0] !== 0x01 || auth[1] !== 0x00) throw new Error('socks5 auth failed');
+    const hb = Buffer.from(PANEL_HOST, 'utf8');
+    socket.write(Buffer.concat([Buffer.from([0x05, 0x01, 0x00, 0x03, hb.length]), hb, Buffer.from([0x01, 0xBB])]));
+    const repHead = await reader.readExact(4);
+    if (repHead[0] !== 0x05 || repHead[1] !== 0x00) throw new Error('socks5 connect failed');
+    const atyp = repHead[3];
+    let addrLen = -1;
+    if (atyp === 0x01) addrLen = 4;
+    else if (atyp === 0x03) addrLen = (await reader.readExact(1))[0];
+    else if (atyp === 0x04) addrLen = 16;
+    if (addrLen < 0) throw new Error('socks5 bad address type');
+    await reader.readExact(addrLen + 2);
+    reader.detach();
+    const tlsSocket = tls.connect({ socket, servername: PANEL_HOST, minVersion: 'TLSv1.2' });
+    tlsSocket.setTimeout(timeout);
+    tlsSocket.on('timeout', () => { try { tlsSocket.destroy(); } catch {} });
+    const tlsReader = new SocketBuf(tlsSocket);
+    try { await waitSocketEvent(tlsSocket, 'secureConnect', timeout); }
+    catch (e) { try { tlsSocket.destroy(); } catch {} throw e; }
+    const bodyBuf = body ? Buffer.from(typeof body === 'string' ? body : JSON.stringify(body), 'utf8') : Buffer.alloc(0);
+    const lines = [`${method} ${path} HTTP/1.1`, `Host: ${PANEL_HOST}`, 'Accept: application/json', 'Connection: close'];
+    const skip = new Set(['host', 'connection', 'accept', 'content-length', 'content-type']);
+    for (const [k, v] of Object.entries(headers || {})) {
+      if (!skip.has(k.toLowerCase())) lines.push(`${k}: ${v}`);
+    }
+    if (bodyBuf.length) { lines.push('Content-Type: application/json', `Content-Length: ${bodyBuf.length}`); }
+    tlsSocket.write(lines.join('\r\n') + '\r\n\r\n');
+    if (bodyBuf.length) tlsSocket.write(bodyBuf);
+    const raw = await tlsReader.readToEnd();
+    try { tlsSocket.destroy(); } catch {}
+    return parsePanelHttpResponse(raw);
+  } catch (e) { cleanup(); throw e; }
+}
+// مثل موبایل: فقط مسیر /api/mobile، به‌ترتیب هر پروکسی ثابت را امتحان کن
+async function panelRequestViaFixedProxy({ method, path, headers, body, timeoutMs }) {
+  if (!path.startsWith('/api/mobile')) throw new Error('panel path not allowed');
+  const proxies = decodePanelProxies();
+  let lastError = null;
+  for (const pr of proxies) {
+    try { return await requestViaOneFixedProxy(pr, { method, path, headers, body, timeoutMs }); }
+    catch (e) { lastError = e; }
+  }
+  throw lastError || new Error('panel proxy failed');
+}
+
 const SINGBOX_VERSION = '1.14.8';
 const LOCAL_PORT = 10808; // درگاه mixed inbound محلی sing-box
 const CLASH_PORT = 20123; // درگاه Clash API محلی sing-box برای آمار ترافیک (GET /connections)
@@ -58,37 +246,43 @@ function singboxExePath() {
 //   GET  /api/mobile?action=devices  (Bearer)
 //   GET  /api/health -> {status:'ok', database:'connected'}
 async function panelFetch(action, { method = 'GET', body = null, auth = false, query = null } = {}) {
-  const bases = [PANEL_PRIMARY];
-  let lastError = null;
-  for (const base of bases) {
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 15000);
-      const qs = query
-        ? '&' + new URLSearchParams(query).toString()
-        : '';
-      const res = await electronNet.fetch(`${base}/api/mobile?action=${encodeURIComponent(action)}${qs}`, {
-        method,
-        signal: ctrl.signal,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(auth && store.token ? { Authorization: `Bearer ${store.token}` } : {}),
-        },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
-      clearTimeout(timer);
-      const text = await res.text();
-      let data = null;
-      try { data = JSON.parse(text); } catch { data = { message: text || `خطای سرور (${res.status})` }; }
-      // B7: مثل موبایل (clearAccount) با 401 باید به صفحه ورود برگردیم؛
-      // فقط پاک‌کردن توکن کافی نیست، رندرر را هم خبر می‌کنیم.
-      if (res.status === 401) { store.token = null; store.user = null; saveStore(); broadcastAuthExpired(); }
-      return { ok: res.ok, status: res.status, data, base };
-    } catch (e) {
-      lastError = e; // دامنه بعدی را امتحان کن
-    }
+  const qs = query
+    ? '&' + new URLSearchParams(query).toString()
+    : '';
+  const path = `/api/mobile?action=${encodeURIComponent(action)}${qs}`;
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(auth && store.token ? { Authorization: `Bearer ${store.token}` } : {}),
+  };
+  const bodyStr = body ? JSON.stringify(body) : null;
+  const finish = (status, text, viaFixedProxy) => {
+    let data = null;
+    try { data = JSON.parse(text); } catch { data = { message: text || `\u062e\u0637\u0627\u06cc \u0633\u0631\u0648\u0631 (${status})` }; }
+    // B7: مثل موبایل (clearAccount) با 401 باید به صفحه ورود برگردیم؛
+    // فقط پاک‌کردن توکن کافی نیست، رندرر را هم خبر می‌کنیم.
+    if (status === 401) { store.token = null; store.user = null; saveStore(); broadcastAuthExpired(); }
+    return { ok: status >= 200 && status < 300, status, data, base: PANEL_PRIMARY, viaFixedProxy: !!viaFixedProxy };
+  };
+  // 1) مستقیم (بعد از اتصال، از داخل تونل رد می‌شود)
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    const res = await electronNet.fetch(PANEL_PRIMARY + path, {
+      method,
+      signal: ctrl.signal,
+      headers,
+      ...(bodyStr ? { body: bodyStr } : {}),
+    });
+    clearTimeout(timer);
+    return finish(res.status, await res.text(), false);
+  } catch (e) { /* مستقیم نشد → پروکسی ثابت */ }
+  // 2) پروکسی ثابت، مثل موبایل
+  try {
+    const { status, body: text } = await panelRequestViaFixedProxy({ method, path, headers, body: bodyStr, timeoutMs: 15000 });
+    return finish(status, text, true);
+  } catch (e) {
+    throw new Error(`ارتباط با پنل برقرار نشد: ${e.message}`);
   }
-  throw new Error(lastError ? `ارتباط با پنل برقرار نشد: ${lastError.message}` : 'ارتباط با پنل برقرار نشد.');
 }
 
 // B21: سلامت پنل تا ۶۰ ثانیه کش می‌شود تا settings:get در هر فراخوانی
@@ -694,21 +888,23 @@ ipcMain.handle('vpn:connect-proxy', async (_e, proxy) => vpnConnectProxy(proxy))
 // fallback به پنل دوم؛ هدرها (از جمله Authorization) همان‌طور که ui.js
 // فرستاده عبور می‌کنند. خروجی همان شکل Native.panelRequest اندروید است.
 ipcMain.handle('panel:request', async (_e, { method = 'GET', path: reqPath, headers = {}, body = null } = {}) => {
-  const bases = [PANEL_PRIMARY];
-  let lastError = null;
-  for (const base of bases) {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 15000);
+    const res = await electronNet.fetch(PANEL_PRIMARY + reqPath, {
+      method, headers, body, signal: ctrl.signal,
+    });
+    clearTimeout(timer);
+    const text = await res.text();
+    return { status: res.status, body: text };
+  } catch (e) { /* مستقیم نشد → پروکسی ثابت */ }
+  if (reqPath && reqPath.startsWith('/api/mobile')) {
     try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 15000);
-      const res = await electronNet.fetch(base + reqPath, {
-        method, headers, body, signal: ctrl.signal,
-      });
-      clearTimeout(timer);
-      const text = await res.text();
-      return { status: res.status, body: text };
-    } catch (e) { lastError = e; }
+      const { status, body: text } = await panelRequestViaFixedProxy({ method, path: reqPath, headers, body, timeoutMs: 15000 });
+      return { status, body: text };
+    } catch (e) { return { status: 0, body: '', error: e.message || 'panel unreachable' }; }
   }
-  return { status: 0, body: '', error: (lastError && lastError.message) || 'panel unreachable' };
+  return { status: 0, body: '', error: 'panel unreachable' };
 });
 ipcMain.handle('vpn:disconnect', async () => vpnDisconnect());
 ipcMain.handle('vpn:status', async () => ({ ...vpnState, singboxPresent: fs.existsSync(singboxExePath()), platform: process.platform }));

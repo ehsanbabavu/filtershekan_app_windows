@@ -20,5 +20,5 @@
     "predist": "node scripts/fetch-assets.js && node scripts/download-singbox.js && node scripts/download-prereqs.js && node scripts/patch-nsis-templates.js",
     "start": "electron ."
   },
-  "version": "1.0.5"
+  "version": "1.0.6"
 }

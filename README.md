@@ -54,6 +54,7 @@ electron-builder.yml    تنظیمات build: portable، نام Ariya_connect_Po
 ## پنل
 
 - پنل (فقط ورسل): https://panel-filtershekan1.vercel.app
+- اگر مستقیم به ورسل نرسد، درخواست‌های پنل مثل موبایل از دو پروکسی ثابت SOCKS5 رد می‌شوند (فقط برای پنل).
 - سلامت: `GET /api/health` → `{"status":"ok","database":"connected"}`
 
 ## محدودیت‌های نسخه ۱٫۰٫۰ (صادقانه)
