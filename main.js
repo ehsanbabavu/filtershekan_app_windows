@@ -7,7 +7,7 @@ const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFile, execFileSync } = require('child_process');
 
-const APP_VERSION = '1.0.2';
+const APP_VERSION = '1.0.3';
 const PANEL_PRIMARY = 'https://filter.copilot-microsoft.ir';
 const PANEL_FALLBACK = 'https://panel-filtershekan.onrender.com';
 const SINGBOX_VERSION = '1.14.8';
@@ -147,7 +147,7 @@ async function setSystemProxy(enable) {
 
 // ---------- مدیریت VPN با sing-box ----------
 let singboxProc = null;
-let vpnState = { connected: false, proxyName: null, startedAt: null, error: null };
+let vpnState = { connected: false, proxyName: null, startedAt: null, error: null, guest: false };
 let presenceTimer = null;
 // B18: شماره نسل اتصال؛ logout آن را زیاد می‌کند تا پاسخ دیررس یک اتصال
 // در حال انجام بعد از خروج نتواند پروکسی را روشن کند.
@@ -295,12 +295,12 @@ async function startSingboxWithProxy(proxy, generation) {
   await vpnDisconnectSilent();
   if (generation !== undefined && generation !== connectGeneration) return { ok: false, cancelled: true, message: 'اتصال لغو شد.' };
   singboxProc = spawn(exe, ['run', '-c', singboxConfigPath], { windowsHide: true });
-  singboxProc.on('error', (e) => { vpnState = { connected: false, error: e.message }; broadcastVpn(); });
+  singboxProc.on('error', (e) => { vpnState = { connected: false, proxyName: null, startedAt: null, error: e.message, guest: false }; broadcastVpn(); });
   singboxProc.on('exit', (code) => {
     // B2: کرش sing-box نباید پروکسی سیستم را روی درگاه مرده روشن رها کند؛
     // اگر هنوز متصل بودیم، پروکسی را خاموش و آفلاین را گزارش می‌کنیم.
     if (vpnState.connected) {
-      vpnState = { connected: false, error: `هسته sing-box متوقف شد (کد ${code})` };
+      vpnState = { connected: false, proxyName: null, startedAt: null, error: `هسته sing-box متوقف شد (کد ${code})`, guest: false };
       broadcastVpn();
       stopPresenceHeartbeat();
       stopTrafficPolling();
@@ -365,7 +365,7 @@ async function vpnConnect() {
     // ۴) اجرای sing-box + پروکسی سیستم
     const started = await startSingboxWithProxy(proxy, generation);
     if (!started.ok) return started;
-    vpnState = { connected: true, proxyName: proxy.name || 'سرور', startedAt: Date.now(), error: null };
+    vpnState = { connected: true, proxyName: proxy.name || 'سرور', startedAt: Date.now(), error: null, guest: false };
     await reportPresence(true);
     startPresenceHeartbeat();
     broadcastVpn();
@@ -390,7 +390,30 @@ async function vpnGuestConnect(proxy) {
   if (!started.ok) return started;
   store.lastProxy = { name: proxy.name, host: proxy.host, port: proxy.port, proxyId: proxy.proxyId };
   saveStore();
-  vpnState = { connected: true, proxyName: proxy.name || 'سرور مهمان', startedAt: Date.now(), error: null };
+  vpnState = { connected: true, proxyName: proxy.name || 'سرور مهمان', startedAt: Date.now(), error: null, guest: true };
+  broadcastVpn();
+  return { ok: true, ...vpnState, proxy };
+}
+
+// اتصال از رابط موبایل (src/mobile/ui.js): ui.js خودش اشتراک را بررسی
+// کرده، پروکسی را از پنل گرفته و اتصال را در پنل رزرو کرده است؛ اینجا
+// فقط sing-box را با همان پروکسی بالا می‌آوریم. presence را هم main
+// گزارش می‌کند (مثل vpnConnect) و هم ui.js با cumulativeBytes —
+// در اندروید هم همین دو گزارش‌دهنده وجود دارند.
+async function vpnConnectProxy(proxy) {
+  if (vpnState.connected) return { ok: true, ...vpnState };
+  if (process.platform !== 'win32') {
+    return { ok: false, message: 'اتصال VPN فقط روی ویندوز تست و پشتیبانی می‌شود.' };
+  }
+  const proxyError = validateProxy(proxy);
+  if (proxyError) return { ok: false, message: proxyError };
+  const generation = ++connectGeneration;
+  const started = await startSingboxWithProxy(proxy, generation);
+  if (!started.ok) return started;
+  store.lastProxy = { name: proxy.name, host: proxy.host, port: proxy.port, proxyId: proxy.proxyId };
+  saveStore();
+  vpnState = { connected: true, proxyName: proxy.name || 'سرور', startedAt: Date.now(), error: null, guest: !!proxy.guest };
+  if (store.token) { await reportPresence(true); startPresenceHeartbeat(); }
   broadcastVpn();
   return { ok: true, ...vpnState, proxy };
 }
@@ -417,13 +440,17 @@ async function vpnDisconnect() {
   cumulativeBytesKnown = null;
   clashApiAvailable = false;
   broadcastTraffic();
-  vpnState = { connected: false, proxyName: null, startedAt: null, error: null };
+  vpnState = { connected: false, proxyName: null, startedAt: null, error: null, guest: false };
   broadcastVpn();
   return { ok: true };
 }
 
 function broadcastVpn() {
-  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('vpn:event', { ...vpnState });
+  // پل موبایل (windows-bridge.js) فاز را از رویداد می‌خواند.
+  for (const w of BrowserWindow.getAllWindows()) w.webContents.send('vpn:event', {
+    ...vpnState,
+    phase: vpnState.connected ? 'connected' : 'disconnected',
+  });
 }
 
 // B7: خبر انقضای نشست به رندرر تا به صفحه ورود برگردد.
@@ -437,12 +464,13 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 420, height: 860,
     minWidth: 360, minHeight: 700, maxWidth: 500, maxHeight: 1000,
-    center: true, autoHideMenuBar: true, backgroundColor: '#f6efe3',
+    center: true, autoHideMenuBar: true, backgroundColor: '#020817',
     title: 'ARIYA-CONNECT',
     icon: path.join(__dirname, 'assets', 'aria-logo.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
   });
-  mainWindow.loadFile(path.join(__dirname, 'src', 'index.html'));
+  // رابط کاربری دقیقاً همان فایل‌های موبایل است (src/mobile/index.html).
+  mainWindow.loadFile(path.join(__dirname, 'src', 'mobile', 'index.html'));
   mainWindow.on('closed', () => { mainWindow = null; });
   if (store.token && store.settings.autoConnect) {
     mainWindow.webContents.once('did-finish-load', () => {
@@ -602,6 +630,27 @@ ipcMain.handle('panel:guest-connect', async (_e, { code }) => {
 });
 ipcMain.handle('vpn:connect', async () => vpnConnect());
 ipcMain.handle('vpn:guest-connect', async (_e, proxy) => vpnGuestConnect(proxy));
+ipcMain.handle('vpn:connect-proxy', async (_e, proxy) => vpnConnectProxy(proxy));
+// رابط موبایل (src/mobile/ui.js): درخواست خام پنل از پردازش اصلی، با
+// fallback به پنل دوم؛ هدرها (از جمله Authorization) همان‌طور که ui.js
+// فرستاده عبور می‌کنند. خروجی همان شکل Native.panelRequest اندروید است.
+ipcMain.handle('panel:request', async (_e, { method = 'GET', path: reqPath, headers = {}, body = null } = {}) => {
+  const bases = [PANEL_PRIMARY, PANEL_FALLBACK];
+  let lastError = null;
+  for (const base of bases) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 15000);
+      const res = await fetch(base + reqPath, {
+        method, headers, body, signal: ctrl.signal,
+      });
+      clearTimeout(timer);
+      const text = await res.text();
+      return { status: res.status, body: text };
+    } catch (e) { lastError = e; }
+  }
+  return { status: 0, body: '', error: (lastError && lastError.message) || 'panel unreachable' };
+});
 ipcMain.handle('vpn:disconnect', async () => vpnDisconnect());
 ipcMain.handle('vpn:status', async () => ({ ...vpnState, singboxPresent: fs.existsSync(singboxExePath()), platform: process.platform }));
 ipcMain.handle('vpn:traffic', async () => ({ ...sessionTraffic, clashApiAvailable }));

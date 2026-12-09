@@ -17,6 +17,10 @@ contextBridge.exposeInMainWorld('aria', {
   chatSend: (message) => ipcRenderer.invoke('panel:chat-send', { message }),
   guestConnect: (code) => ipcRenderer.invoke('panel:guest-connect', { code }),
   guestVpnConnect: (proxy) => ipcRenderer.invoke('vpn:guest-connect', proxy),
+  // رابط موبایل (src/mobile/ui.js): اتصال با پروکسی‌ای که ui.js از پنل گرفته
+  // و درخواست پنل از پردازش اصلی (پروکسی سیستم را دور می‌زند).
+  connectProxy: (proxy) => ipcRenderer.invoke('vpn:connect-proxy', proxy),
+  panelRequest: (req) => ipcRenderer.invoke('panel:request', req),
 
   // VPN
   connect: () => ipcRenderer.invoke('vpn:connect'),

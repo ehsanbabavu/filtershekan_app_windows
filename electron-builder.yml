@@ -1,7 +1,7 @@
 appId: ir.aria.connect
-productName: Ariya_connect_Portable
-executableName: Ariya_connect_Portable
-artifactName: Ariya_connect_Portable.exe
+productName: Ariya_connect
+executableName: Ariya_connect
+artifactName: Ariya_connect_Setup-${version}.exe
 directories:
   output: dist
 files:
@@ -10,13 +10,33 @@ files:
   - src/**/*
   - assets/**/*
   - scripts/download-singbox.js
+  - scripts/fetch-assets.js
   - package.json
 extraResources:
   - from: resources/sing-box.exe
     to: sing-box.exe
+  - from: resources/vc_redist.x64.exe
+    to: vc_redist.x64.exe
+  - from: resources/wintun.dll
+    to: wintun.dll
 win:
-  target: portable
+  target: nsis
   icon: assets/icon.ico
-  requestedExecutionLevel: asInvoker
-portable:
-  artifactName: Ariya_connect_Portable.exe
+  requestedExecutionLevel: highestAvailable
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  allowElevation: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Ariya Connect
+  uninstallDisplayName: Ariya Connect
+  include: build/installer.nsh
+  # Custom NSIS script (copy of electron-builder's template with the
+  # uninstall section always compiled in): skips electron-builder's
+  # Wine step, which needs Wine on Linux to extract the uninstaller.
+  # The uninstaller is instead written at install time by
+  # WriteUninstaller in the customInstall macro.
+  script: installer.nsi
+  artifactName: Ariya_connect_Setup-${version}.exe

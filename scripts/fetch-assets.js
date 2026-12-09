@@ -20,6 +20,18 @@ const FILES = [
   { url: `${BASE}/assets/fonts/Vazirmatn-Variable.woff2`, dest: 'assets/fonts/Vazirmatn-Variable.woff2', required: true },
   // فونت Bold در موبایل مسیر جداگانه دارد؛ اگر پیدا نشد، woff2 کافی است.
   { url: `${BASE}/assets/fonts/Vazirmatn-Bold.ttf`, dest: 'assets/fonts/Vazirmatn-Bold.ttf', required: false },
+  // رابط موبایل (src/mobile/): فایل‌های باینری آن در ریپو کامیت نمی‌شوند،
+  // پس برای کلون تازه از ریپوی موبایل گرفته می‌شوند. فایل‌های متنی
+  // (index.html / ui.css / ui.js / telegram-link.js / app-routing.js)
+  // در ریپوی ویندوز کامیت می‌شوند و اینجا دانلود نمی‌شوند.
+  { url: `${BASE}/assets/aria-logo.png`, dest: 'src/mobile/aria-logo.png', required: true },
+  { url: `${BASE}/assets/telegram-icon.png`, dest: 'src/mobile/telegram-icon.png', required: true },
+  { url: `${BASE}/assets/blu-guide.mp4`, dest: 'src/mobile/blu-guide.mp4', required: false },
+  { url: `${BASE}/assets/blu-guide-poster.jpg`, dest: 'src/mobile/blu-guide-poster.jpg', required: false },
+  { url: `${BASE}/assets/images/subscription-all-operators.jpg`, dest: 'src/mobile/images/subscription-all-operators.jpg', required: false },
+  { url: `${BASE}/assets/images/subscription-hamrah-aval.jpg`, dest: 'src/mobile/images/subscription-hamrah-aval.jpg', required: false },
+  { url: `${BASE}/assets/images/subscription-student.jpg`, dest: 'src/mobile/images/subscription-student.jpg', required: false },
+  { url: `${BASE}/assets/fonts/Vazirmatn-Variable.woff2`, dest: 'src/mobile/fonts/Vazirmatn-Variable.woff2', required: true },
 ];
 
 function download(url, dest) {
@@ -70,6 +82,8 @@ function pngToIco(png) {
 
 async function main() {
   fs.mkdirSync(path.join(ROOT, 'assets', 'fonts'), { recursive: true });
+  fs.mkdirSync(path.join(ROOT, 'src', 'mobile', 'images'), { recursive: true });
+  fs.mkdirSync(path.join(ROOT, 'src', 'mobile', 'fonts'), { recursive: true });
   for (const f of FILES) {
     const dest = path.join(ROOT, f.dest);
     if (!FORCE && fs.existsSync(dest) && fs.statSync(dest).size > 1000) {

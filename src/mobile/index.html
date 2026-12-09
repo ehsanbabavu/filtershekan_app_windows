@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#020817">
+<title>فیلترشکن آریا</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body class="account-only">
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><defs><filter id="orbFlameWave" x="-30%" y="-30%" width="160%" height="160%"><feTurbulence type="fractalNoise" baseFrequency="0.015 0.09" numOctaves="3" seed="11" result="n"><animate attributeName="baseFrequency" values="0.015 0.09;0.022 0.06;0.015 0.09" dur="2.5s" repeatCount="indefinite"/></feTurbulence><feDisplacementMap in="SourceGraphic" in2="n" scale="14"/></filter></defs></svg>
+<main class="shell">
+  <section id="homeView" class="view home-view" hidden>
+    <header class="app-header">
+      <div class="brand-lockup"><b dir="ltr">ARIYA-CONNECT</b></div>
+      <div class="contact-wrap"><div id="contactBox" class="contact-box"><div id="contactTelegramItems" class="contact-items"><button type="button" class="contact-item" onclick="openContactUrl('https://t.me/ariya_connect')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 3.7 18.2 20c-.2 1.2-.9 1.5-1.9.9l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.2-8.3c.4-.4-.1-.6-.6-.3L5.6 13.6.8 12.1c-1-.3-1-1 .2-1.4L19.8 3.5c.9-.3 1.7.2 1.6 1.2Z"/></svg><span>کانال</span></button><button type="button" class="contact-item" onclick="openContactUrl('https://t.me/ariya_connect_bot')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 3.7 18.2 20c-.2 1.2-.9 1.5-1.9.9l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.2-8.3c.4-.4-.1-.6-.6-.3L5.6 13.6.8 12.1c-1-.3-1-1 .2-1.4L19.8 3.5c.9-.3 1.7.2 1.6 1.2Z"/></svg><span>ربات</span></button></div><button type="button" id="contactSupportMessage" class="contact-support-message" onclick="openSupportFromContact()" hidden>پیام جدید از پشتیبانی دارید</button></div><button type="button" id="contactButton" class="header-icon contact-button" onclick="toggleContactBox()" aria-label="ارتباط با ما" title="ارتباط با ما"><img id="contactIconTelegram" src="telegram-icon.png" alt="" aria-hidden="true"><svg id="contactIconSupport" viewBox="0 0 24 24" aria-hidden="true" hidden><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></button></div>
+    </header>
+    <section class="traffic-grid" aria-label="آمار اتصال">
+      <article class="traffic-card"><div><b id="rx">۰ B</b><div class="traffic-caption"><small>دریافت‌شده</small></div></div><i class="traffic-line"></i></article>
+      <article class="traffic-card traffic-ping"><div><b id="trafficPing" data-state="idle" role="status">—</b><div class="traffic-caption"><small>پینگ</small><small class="traffic-unit">میلی‌ثانیه</small></div></div><i class="traffic-line green"></i></article>
+      <article class="traffic-card"><div><b id="tx">۰ B</b><div class="traffic-caption"><small>ارسال‌شده</small></div></div><i class="traffic-line purple"></i></article>
+    </section>
+    <section class="connect-stage" id="orbWrap">
+      <button class="orb connect" id="connect" onclick="toggleConnection()" aria-label="اتصال"><img class="app-logo" src="aria-logo.png" alt="لوگوی فیلترشکن آریا"><span class="orb-action" id="btntext">اتصال</span></button>
+      <div class="hint" id="hint"><span class="status-pulse"></span><b id="tag" class="tag">آفلاین</b><span class="hint-detail">برای شروع اتصال، روی دکمه بزنید</span></div>
+    </section>
+    <section class="subscription-box glass-card" id="subscriptionBox" hidden>
+      <div class="subscription-title"><div><small>اشتراک شما</small><b id="subscriptionPlanName">مصرف اینترنت</b></div><span id="subscriptionState">در حال دریافت…</span></div>
+      <div class="subscription-dates"><div><small>شروع سرویس</small><b id="subscriptionStart">—</b></div><span class="date-divider"></span><div><small>پایان سرویس</small><b id="subscriptionEnd">—</b></div></div>
+      <div class="subscription-meter"><div class="meter-label"><small>حجم مصرف‌شده</small><b id="subscriptionUsage">—</b></div><div class="meter-track"><i id="subscriptionProgress"></i></div></div>
+    </section>
+    <section class="app-routing-card glass-card" id="appRoutingCard" aria-label="مدیریت برنامه‌های مجاز">
+      <button type="button" class="app-routing-open" onclick="openAppRouting()" aria-haspopup="dialog">
+        <span class="app-routing-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="m14 18 3 3 5-7"/></svg></span>
+        <span class="app-routing-info"><b>مدیریت برنامه‌های مجاز</b><small id="appRoutingSummary">همه برنامه‌ها از تونل عبور می‌کنند</small></span>
+        <span id="appRoutingBadge" class="app-routing-badge">همه</span><span class="app-routing-chevron" aria-hidden="true">‹</span>
+      </button>
+    </section>
+    <section class="app-routing-card glass-card" id="autoConnectCard" aria-label="اتصال خودکار" hidden>
+      <button type="button" class="app-routing-open" onclick="openAutoConnectSettings()">
+        <span class="app-routing-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/></svg></span>
+        <span class="app-routing-info"><b>اتصال خودکار</b><small>برای وصل‌شدن خودکار هنگام باز کردن اینستاگرام، تلگرام، واتس‌اپ و یوتیوب، «دسترسی به آمار استفاده» را برای فیلترشکن آریا فعال کنید</small></span>
+        <span class="app-routing-badge">فعال‌سازی</span><span class="app-routing-chevron" aria-hidden="true">‹</span>
+      </button>
+    </section>
+    <section class="app-routing-card glass-card" id="batteryCard" aria-label="اجرا در پس‌زمینه" hidden>
+      <button type="button" class="app-routing-open" onclick="openBatterySettings()">
+        <span class="app-routing-symbol"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z"/></svg></span>
+        <span class="app-routing-info"><b>اجرا در پس‌زمینه</b><small>برای اینکه اتصال خودکار در پس‌زمینه بسته نشود، بهینه‌سازی باتری را برای فیلترشکن آریا غیرفعال کنید و در تنظیمات گوشی «شروع خودکار» و «اجرا در پس‌زمینه» را مجاز کنید</small></span>
+        <span class="app-routing-badge">فعال‌سازی</span><span class="app-routing-chevron" aria-hidden="true">‹</span>
+      </button>
+    </section>
+  </section>
+
+  <section id="profileView" class="view active profile-view">
+    <header class="screen-header"><button type="button" id="appUpdateButton" class="header-icon app-update-button app-update-button-off" onclick="toggleAppUpdateBox()" aria-label="بروزرسانی برنامه" title="بروزرسانی برنامه"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11m0 0-4.5-4.5M12 14l4.5-4.5M4 19.5h16"/></svg></button><div id="appUpdateBox" class="app-update-box" onclick="onAppUpdateBoxTap()" hidden><span id="appUpdateBoxText" class="app-update-box-text"></span><div class="app-update-box-bar" hidden><i id="appUpdateBoxBar"></i></div></div><button type="button" id="profileTelegramButton" class="header-icon telegram-profile-button" onclick="openTelegramLink()" aria-label="اتصال حساب تلگرام" aria-haspopup="dialog" title="اتصال حساب تلگرام"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21.4 3.7 18.2 20c-.2 1.2-.9 1.5-1.9.9l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.4-5 9.2-8.3c.4-.4-.1-.6-.6-.3L5.6 13.6.8 12.1c-1-.3-1-1 .2-1.4L19.8 3.5c.9-.3 1.7.2 1.6 1.2Z"/></svg></button></header>
+    <section id="subscriptionPromo" class="subscription-promo" role="region" aria-roledescription="اسلایدشو" aria-label="معرفی اشتراک‌ها" hidden>
+      <div id="subscriptionCarousel" class="subscription-carousel" aria-label="تصاویر معرفی اشتراک‌ها">
+        <div class="subscription-pagination"><div class="subscription-dots" role="group" aria-label="انتخاب تصویر اشتراک"></div><small id="subscriptionSlideCount" aria-hidden="true"></small></div>
+      </div>
+      <div class="subscription-promo-copy"><b id="subscriptionSlideTitle">اشتراک دانش‌آموزی</b><p id="subscriptionSlideDescription">برای واتس‌اپ و تلگرام</p></div>
+      <span id="subscriptionSlideAnnouncement" class="subscription-slide-announcement" role="status" aria-live="polite"></span>
+      <button type="button" id="buySubscriptionButton" class="save buy-subscription-button" onclick="openPayment()" hidden>خرید اشتراک</button>
+    </section>
+    <section class="card auth-card">
+      <div class="profile-header"><div class="profile-identity"><b class="profile-display-name" id="accountNameHero">مهمان</b><small class="profile-username" id="accountIdentityHero">برای ورود اقدام کنید</small></div><span class="profile-status offline" id="profileStatus"><i></i><span id="profileState">آفلاین</span></span></div>
+      <div id="authAccount" hidden>
+        <div class="profile-quick-info"><div><small>اشتراک</small><b id="profileSubscription">در حال بررسی</b></div><div><small>عضویت از</small><b id="profileMemberSince">—</b></div><div><small>نسخه</small><b id="profileAppVersion">1.1.9</b></div></div>
+        <section class="device-sessions"><div class="device-sessions-heading"><b>دستگاه‌های واردشده</b><button type="button" onclick="loadDevices()">به‌روزرسانی</button></div><div id="deviceSessionList" class="device-session-list"><small>در حال دریافت دستگاه‌ها…</small></div></section>
+        <button type="button" class="logout-button" onclick="logoutAccount()"><span>⇥</span> خروج از حساب کاربری</button>
+      </div>
+      <div class="seg auth-tabs"><button type="button" id="loginTab" class="active" onclick="setAuthMode('login')">ورود</button><button type="button" id="registerTab" onclick="setAuthMode('register')">ثبت‌نام</button></div>
+      <form id="authForm" onsubmit="submitAuth(event)"><label id="authNameRow" hidden>نام<input id="authName" placeholder="نام شما" autocomplete="name"></label><label>نام کاربری<input id="authIdentity" placeholder="نام کاربری" autocomplete="username" required></label><div class="auth-password-row"><label>رمز عبور<input id="authPassword" type="password" placeholder="رمز عبور" autocomplete="current-password" required></label><label id="authConfirmRow" hidden>تکرار رمز عبور<input id="authConfirm" type="password" placeholder="تکرار رمز عبور" autocomplete="new-password"></label></div><button class="save auth-submit" id="authSubmit" type="submit">ورود</button></form>
+      <p class="auth-note" id="authNote">حساب شما با اتصال امن به سایت ثبت می‌شود.</p>
+    </section>
+  </section>
+
+  <section id="supportView" class="view support-view" hidden>
+    <header class="support-header"><div class="support-title"><span class="headset-icon"><svg viewBox="0 0 24 24"><path d="M4 13v-1a8 8 0 0 1 16 0v1m-16 0h2.5a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-5Zm16 0h-2.5a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2H18a2 2 0 0 0 2-2v-5Z"/></svg></span><div><h1>پشتیبانی</h1></div></div></header>
+    <section class="card support-chat-card"><div class="chat-date"><span>امروز</span></div><div class="support-messages" id="supportMessages"><div class="support-empty">برای ارسال پیام وارد حساب کاربری شوید.</div></div><small id="supportStatus" class="support-status" aria-live="polite"></small><form class="support-compose" id="supportForm" onsubmit="sendSupportMessage(event)"><input id="supportInput" maxlength="4000" placeholder="پیام خود را بنویسید..." autocomplete="off"><button class="send-button" id="supportSend" type="submit" aria-label="ارسال پیام"><svg viewBox="0 0 24 24"><path d="m4 4 17 8-17 8 3-8-3-8Zm3 8h14"/></svg></button></form></section>
+  </section>
+
+  <section id="guestConnectView" class="view guest-connect-view" hidden>
+    <section id="guestSubscriptionPromo" class="subscription-promo" role="region" aria-roledescription="اسلایدشو" aria-label="معرفی اشتراک‌ها" hidden>
+      <div id="guestSubscriptionCarousel" class="subscription-carousel" aria-label="تصاویر معرفی اشتراک‌ها">
+        <div class="subscription-pagination"><div class="subscription-dots" role="group" aria-label="انتخاب تصویر اشتراک"></div><small id="guestSubscriptionSlideCount" aria-hidden="true"></small></div>
+      </div>
+      <div class="subscription-promo-copy"><b id="guestSubscriptionSlideTitle">اشتراک دانش‌آموزی</b><p id="guestSubscriptionSlideDescription">برای واتس‌اپ و تلگرام</p></div>
+      <span id="guestSubscriptionSlideAnnouncement" class="subscription-slide-announcement" role="status" aria-live="polite"></span>
+    </section>
+    <form class="card guest-connect-form" onsubmit="submitGuestConnection(event)" novalidate>
+      <label for="guestConnectInput">کد ۱۰ حرفی</label>
+      <input id="guestConnectInput" type="text" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="guestConnectHelp" required>
+      <small id="guestConnectHelp">کد دکمهٔ «کد اتصال» تلگرام را اینجا بچسبانید.</small>
+      <button class="save" id="guestConnectSubmit" type="submit">اتصال</button>
+      <small id="guestConnectStatus" role="status" hidden></small>
+    </form>
+  </section>
+</main>
+<nav class="nav" id="appFooter" aria-label="منوی پایین">
+  <button type="button" class="support-tab" id="navSupport" onclick="openSupport()" hidden><i><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="m4 7 8 6 8-6"/></svg></i><span>پشتیبانی</span></button>
+  <button type="button" class="home-tab" id="navHome" onclick="openHome()" hidden><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1V10Z"/></svg></i><span>خانه</span></button>
+  <button type="button" class="profile-tab selected" id="navProfile" onclick="openProfile()" aria-current="page"><i><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg></i><span>پروفایل</span></button>
+  <button type="button" id="navGuestConnect" onclick="openGuestConnect()"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1.5 1.5m2.5 5.5a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1.5-1.5"/></svg></i><span>اتصال بدون ورود</span></button>
+</nav>
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeEditor()"><div class="sheet"><div class="sheet-head"><div><small>تنظیمات اتصال</small><h2>پروفایل پروکسی</h2></div><button class="icon" onclick="closeEditor()" aria-label="بستن">×</button></div><label>نام پروفایل<input id="name" placeholder="مثلاً سرور شخصی" value="پروفایل من"></label><label>نوع پروکسی<div class="seg"><button id="socks" class="active" onclick="setType('socks5')">SOCKS5</button><button id="http" onclick="setType('http')">HTTP</button></div></label><div class="row"><label>نشانی سرور<input id="host" placeholder="proxy.example.com" autocomplete="off"></label><label class="port">درگاه<input id="port" placeholder="1080" inputmode="numeric"></label></div><label>نام کاربری <small>(اختیاری)</small><input id="user" placeholder="Username" autocomplete="off"></label><label>گذرواژه <small>(اختیاری)</small><input id="pass" placeholder="Password" type="password" autocomplete="current-password"></label><button class="save" onclick="saveProfile()">ذخیرهٔ پروفایل</button></div></div>
+<div class="overlay payment-overlay" id="paymentOverlay">
+  <section class="sheet payment-sheet" role="dialog" aria-modal="true" aria-labelledby="paymentTitle">
+    <header class="payment-header">
+      <div class="payment-header-inner">
+        <div class="payment-header-top"><div><small class="payment-brand">فیلترشکن آریا</small><h2 id="paymentTitle" class="payment-title">خرید اشتراک</h2></div><span id="paymentStepCaption" class="payment-step-caption">مرحله ۱ از ۵</span></div>
+        <div id="paymentProgress" class="payment-progress" aria-hidden="true"><span id="paymentStep0" class="payment-step-marker active">۱</span><span id="paymentStep1" class="payment-step-marker">۲</span><span id="paymentStep2" class="payment-step-marker">۳</span><span id="paymentStep3" class="payment-step-marker">۴</span><span id="paymentStep4" class="payment-step-marker">۵</span></div>
+        <div id="paymentTabs" class="payment-tabs" role="tablist" aria-label="مراحل خرید اشتراک">
+          <button type="button" id="paymentTab0" class="active" role="tab" aria-controls="paymentPane0" aria-selected="true" onclick="showPaymentTab(0)">انتخاب پلن</button>
+          <button type="button" id="paymentTab1" role="tab" aria-controls="paymentPane1" aria-selected="false" onclick="showPaymentTab(1)" disabled>مشخصات سرویس</button>
+          <button type="button" id="paymentTab2" role="tab" aria-controls="paymentPane2" aria-selected="false" onclick="showPaymentTab(2)" disabled>نحوه پرداخت</button>
+          <button type="button" id="paymentTab3" role="tab" aria-controls="paymentPane3" aria-selected="false" onclick="showPaymentTab(3)" disabled>فاکتور و کارت</button>
+          <button type="button" id="paymentTab4" role="tab" aria-controls="paymentPane4" aria-selected="false" onclick="showPaymentTab(4)" disabled>تایید تراکنش</button>
+        </div>
+      </div>
+    </header>
+    <div id="paymentContent" class="payment-content">
+    <section id="paymentPane0" class="payment-pane active" role="tabpanel" aria-labelledby="paymentTab0">
+      <section id="plansSection" class="plans-section">
+        <div class="plans-heading"><div><small>اشتراک مورد نیازتان را انتخاب کنید</small><h2>پلن‌ها</h2></div><button type="button" class="plans-refresh" onclick="loadPlans(true)" aria-label="به‌روزرسانی پلن‌ها">↻</button></div>
+        <div id="planList" class="plan-list"><div class="plans-message">در حال دریافت پلن‌ها…</div></div>
+        <small class="plan-payment-note">پرداخت امن؛ روش پرداخت را در مرحله بعد انتخاب کنید</small>
+      </section>
+    </section>
+    <section id="paymentPane1" class="payment-pane" role="tabpanel" aria-labelledby="paymentTab1">
+      <div class="payment-summary"><span id="paymentPlanName">—</span><b id="paymentAmount">—</b><small>مبلغ پلن به تومان</small></div>
+      <div class="payment-detail-grid"><div><small>حجم کل</small><b id="paymentQuota">—</b></div><div><small>مدت سرویس</small><b id="paymentDuration">—</b></div><div><small>دستگاه همزمان</small><b id="paymentDevices">—</b></div></div>
+      <div id="paymentFeatures" class="payment-features" hidden></div><p id="paymentDescription" class="payment-note">مشخصات پلن انتخاب‌شده</p>
+    </section>
+    <section id="paymentPane2" class="payment-pane" role="tabpanel" aria-labelledby="paymentTab2">
+      <div id="paymentMethodList" class="payment-method-list"><div class="plans-message">در حال دریافت روش‌های پرداخت…</div></div>
+      <div id="paymentGiftCode" class="payment-gift-code" hidden>
+        <div class="payment-data-row"><span id="paymentGiftCodeLabel">کد معرفی</span><b id="paymentGiftCodeValue" dir="ltr">—</b><button type="button" onclick="copyPaymentValue('paymentGiftCodeValue',this)">کپی</button></div>
+      </div>
+      <div id="paymentGiftVideo" class="payment-gift-video" hidden>
+        <video id="paymentGiftVideoEl" src="blu-guide.mp4" poster="blu-guide-poster.jpg" controls playsinline preload="metadata"></video>
+        <p class="payment-note">آموزش افتتاح حساب بلو بانک — برای تمام‌صفحه روی ویدیو بزنید</p>
+      </div>
+    </section>
+    <section id="paymentPane3" class="payment-pane" role="tabpanel" aria-labelledby="paymentTab3">
+      <div class="payment-summary payment-rial-summary"><span>مبلغ دقیق قابل پرداخت</span><b id="paymentAmountRial">—</b><small>ریال · لطفاً مبلغ دقیق را واریز کنید</small><button type="button" class="payment-copy-amount" onclick="copyPaymentValue('paymentAmountRial',this)">کپی مبلغ</button></div>
+      <div class="payment-data-row"><span>شماره کارت مقصد</span><b id="paymentCard">در فاکتور ارائه نشده</b><button type="button" onclick="copyPaymentValue('paymentCard',this)">کپی</button></div>
+      <div class="payment-data-row"><span>صاحب حساب</span><b id="paymentHolder">—</b></div><div class="payment-data-row"><span>شناسه فاکتور</span><b id="paymentTrack">—</b><button type="button" onclick="copyPaymentValue('paymentTrack',this)">کپی</button></div>
+      <div class="payment-data-row"><span>مهلت پرداخت</span><b id="paymentCountdown">۱۰:۰۰</b></div><p id="paymentStatus" class="payment-status">در انتظار پرداخت؛ وضعیت از سرور بررسی می‌شود.</p>
+    </section>
+    <section id="paymentPane4" class="payment-pane" role="tabpanel" aria-labelledby="paymentTab4">
+      <div id="paymentResultBlock"><div id="paymentResultIcon" class="payment-result-icon">…</div><h3 id="paymentResultTitle">در انتظار تایید تراکنش</h3><p id="paymentResultMessage" class="payment-status">تایید تراکنش به صورت خودکار بررسی می‌شود.</p><small id="paymentReference" class="payment-reference"></small></div>
+      <div id="paymentGiftPending" class="payment-gift-pending" hidden>
+        <div class="payment-result-icon success">✓</div><h3>سفارش شما ثبت شد</h3>
+        <p class="payment-status">سفارش در انتظار تایید ادمین است. پس از تایید، اشتراک شما فعال می‌شود و پیام فعال‌شدن را در بخش پشتیبانی می‌بینید.</p>
+      </div>
+    </section>
+    </div>
+    <footer class="payment-footer">
+      <div class="payment-footer-inner">
+        <div class="payment-footer-summary"><div class="payment-footer-selection"><small id="paymentFooterLabel">پلن انتخاب‌شده</small><b id="paymentFooterPlan">انتخاب پلن</b></div><b id="paymentFooterAmount" class="payment-footer-amount">—</b><button type="button" class="icon payment-dismiss" onclick="closePayment()" aria-label="بستن خرید اشتراک">×</button></div>
+        <div class="payment-actions"><button type="button" id="paymentBackButton" class="payment-action secondary" onclick="paymentBack()">لغو و بستن</button><button type="button" id="paymentNextButton" class="payment-action primary" onclick="paymentNext()" disabled>ادامه به مشخصات سرویس</button></div>
+      </div>
+    </footer>
+  </section>
+</div>
+<div class="overlay app-routing-overlay" id="appRoutingOverlay" onclick="if(event.target===this)closeAppRouting()" aria-hidden="true">
+  <section class="sheet app-routing-sheet" role="dialog" aria-modal="true" aria-labelledby="appRoutingTitle">
+    <div class="sheet-head"><div><small>انتخاب مسیر اینترنت برنامه‌ها</small><h2 id="appRoutingTitle">مدیریت برنامه‌های مجاز</h2></div><button type="button" class="icon" onclick="closeAppRouting()" aria-label="بستن">×</button></div>
+    <label class="app-routing-mode"><span><b>فقط برنامه‌های انتخاب‌شده</b><small>بقیه برنامه‌ها از اینترنت معمولی استفاده می‌کنند</small></span><input id="appRoutingEnabled" type="checkbox" role="switch" onchange="setAppRoutingEnabled(this.checked)"></label>
+    <p id="appRoutingModeHint" class="app-routing-description"></p>
+    <label class="app-routing-search-label" for="appRoutingSearch">جست‌وجوی برنامه</label><input id="appRoutingSearch" class="app-routing-search" type="search" placeholder="نام برنامه یا نام بسته" autocomplete="off" oninput="renderAppRoutingApps()">
+    <div class="app-routing-toolbar"><b id="appRoutingCount" aria-live="polite">۰ برنامه انتخاب شده</b><button id="appRoutingSelectAll" type="button" onclick="toggleVisibleApps()">انتخاب همه</button><button type="button" onclick="clearAppRoutingSelection()">پاک کردن انتخاب‌ها</button></div>
+    <div class="app-routing-list" id="appRoutingList" aria-label="برنامه‌های نصب‌شده"><p class="app-routing-empty">در حال دریافت برنامه‌ها…</p></div>
+    <p class="app-routing-note" id="appRoutingNote" role="status"></p>
+    <div class="app-routing-actions"><button type="button" class="app-routing-cancel" onclick="closeAppRouting()">انصراف</button><button type="button" class="save" id="appRoutingSave" onclick="saveAppRouting()">ذخیره تنظیمات</button></div>
+  </section>
+</div>
+<div class="overlay telegram-link-overlay" id="telegramLinkOverlay" hidden aria-hidden="true" onclick="if(event.target===this)closeTelegramLink()">
+  <section class="sheet telegram-link-sheet" role="dialog" aria-modal="true" aria-labelledby="telegramLinkTitle">
+    <div class="sheet-head"><div><small>اتصال تلگرام به حساب شما</small><h2 id="telegramLinkTitle">حساب تلگرام</h2></div><button type="button" class="icon" onclick="closeTelegramLink()" aria-label="بستن اتصال تلگرام">×</button></div>
+    <div id="telegramLinkConnected" class="telegram-link-connected" hidden><span class="telegram-link-tick" aria-hidden="true">✓</span><p>حساب تلگرام شما متصل است</p></div>
+    <p id="telegramLinkIdentity" class="telegram-link-identity" hidden></p>
+    <p id="telegramLinkHelp" class="telegram-link-help">در ربات «اتصال به برنامه» را بزنید و کد دریافتی را اینجا وارد کنید. سپس می‌توانید وضعیت اشتراک همین حساب را در ربات ببینید.</p>
+    <p id="telegramLinkConnectedHelp" class="telegram-link-help" hidden>وضعیت اشتراک همین حساب را در ربات ببینید.</p>
+    <a id="telegramBotLink" class="telegram-bot-link" hidden>باز کردن ربات تلگرام ↗</a>
+    <form id="telegramLinkForm" onsubmit="submitTelegramLink(event)">
+      <label for="telegramLinkCode">کد اتصال ربات<span class="telegram-code-field"><input id="telegramLinkCode" dir="ltr" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" required minlength="15" maxlength="15" pattern="Ariya[A-Za-z0-9]{10}" placeholder="Ariya…" aria-describedby="telegramCodeHint" oninput="updateTelegramLinkSubmit()"><button type="button" id="telegramLinkPaste" class="telegram-code-paste" onclick="pasteTelegramLinkCode()">چسباندن</button></span></label>
+      <small id="telegramCodeHint" class="telegram-code-hint">کد ۱۵ کاراکتری، یک‌بارمصرف و دارای ۱۰ دقیقه اعتبار است.</small>
+      <p id="telegramLinkMessage" class="telegram-link-message" role="status" aria-live="polite"></p>
+      <button type="submit" id="telegramLinkSubmit" class="save">اتصال تلگرام</button>
+    </form>
+    <button type="button" id="telegramLinkDisconnect" class="telegram-link-disconnect" onclick="disconnectTelegramLink()" hidden>قطع اتصال</button>
+  </section>
+</div>
+<div class="toast" id="toast"></div><script src="windows-bridge.js"></script><script src="telegram-link.js"></script><script src="ui.js"></script><script src="app-routing.js"></script>
+</body>
+</html>
