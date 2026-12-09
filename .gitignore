@@ -1,0 +1,8 @@
+node_modules/
+dist/
+*.log
+resources/sing-box.exe
+resources/*.zip
+resources/singbox-tmp/
+aria-store.json
+.DS_Store

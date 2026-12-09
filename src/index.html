@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ARIYA-CONNECT</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- اسپلش -->
+  <section id="screen-splash" class="screen active">
+    <div class="splash-box">
+      <img src="../assets/aria-logo.png" alt="ARIYA-CONNECT" class="logo">
+      <h1 class="brand">ARIYA-CONNECT</h1>
+      <p class="splash-sub">فیلترشکن آریا</p>
+      <div class="spinner"></div>
+      <p id="splash-status" class="muted">در حال بررسی نشست…</p>
+    </div>
+  </section>
+
+  <!-- ورود / ثبت‌نام -->
+  <section id="screen-auth" class="screen">
+    <div class="auth-box">
+      <img src="../assets/aria-logo.png" alt="ARIYA-CONNECT" class="logo small">
+      <h1 class="brand">ARIYA-CONNECT</h1>
+      <div class="tabs">
+        <button id="tab-login" class="tab active">ورود</button>
+        <button id="tab-register" class="tab">ثبت‌نام</button>
+      </div>
+      <div id="auth-error" class="error hidden"></div>
+      <label class="field hidden" id="name-field">
+        <span>نام</span>
+        <input id="input-name" type="text" placeholder="نام شما" autocomplete="name">
+      </label>
+      <label class="field">
+        <span>ایمیل یا نام کاربری</span>
+        <input id="input-identity" type="text" placeholder="example@mail.com" autocomplete="username" dir="ltr" style="text-align:left">
+      </label>
+      <label class="field">
+        <span>رمز عبور</span>
+        <input id="input-password" type="password" placeholder="حداقل ۸ نویسه" autocomplete="current-password" dir="ltr" style="text-align:left">
+      </label>
+      <button id="btn-auth" class="btn primary full">ورود</button>
+      <p class="muted small" id="register-note">با ثبت‌نام، اشتراک آزمایشی به‌صورت خودکار فعال می‌شود.</p>
+    </div>
+  </section>
+
+  <!-- خانه -->
+  <section id="screen-home" class="screen">
+    <header class="topbar">
+      <img src="../assets/aria-logo.png" alt="" class="logo tiny">
+      <div>
+        <div class="brand small">ARIYA-CONNECT</div>
+        <div id="home-plan" class="muted small">—</div>
+      </div>
+      <span id="home-days" class="chip">—</span>
+    </header>
+    <div class="home-body">
+      <button id="btn-power" class="power" title="اتصال / قطع">
+        <span class="power-icon">⏻</span>
+        <span id="power-label">قطع اتصال</span>
+      </button>
+      <div id="home-status" class="status disconnected">قطع است</div>
+      <div id="home-timer" class="timer">۰۰:۰۰:۰۰</div>
+      <div class="stats">
+        <div class="card stat"><span class="stat-label">پینگ</span><b id="stat-ping">—</b></div>
+        <div class="card stat"><span class="stat-label">سرور</span><b id="stat-server">—</b></div>
+        <div class="card stat"><span class="stat-label">وضعیت پنل</span><b id="stat-panel">—</b></div>
+      </div>
+      <div class="card volume">
+        <div class="vol-row"><span>حجم مصرفی</span><b id="vol-text">—</b></div>
+        <div class="progress"><div id="vol-bar" class="progress-fill" style="width:0%"></div></div>
+        <div class="vol-row muted small"><span id="vol-used">۰ از ۰</span><span id="vol-pct">۰٪</span></div>
+        <div id="vol-warning" class="warn hidden">⚠️ بیش از ۸۰٪ حجم اشتراک مصرف شده است.</div>
+      </div>
+      <div id="home-error" class="error hidden"></div>
+      <p class="muted small center">اتصال از طریق پروکسی پنل و هسته sing-box انجام می‌شود.<br>برای اتصال، ویندوز پروکسی سیستم را روی 127.0.0.1:10808 می‌گذارد.</p>
+    </div>
+  </section>
+
+  <!-- سرورها -->
+  <section id="screen-servers" class="screen">
+    <header class="page-head"><h2>سرورها</h2><p class="muted small">پنل در هر درخواست یک پروکسی فعال تصادفی می‌دهد.</p></header>
+    <div class="card">
+      <div class="vol-row"><span>سرور فعلی</span><b id="srv-current">—</b></div>
+      <div class="vol-row muted small"><span>هاست</span><span id="srv-host" dir="ltr">—</span></div>
+      <div class="vol-row muted small"><span>نوع</span><span>SOCKS5 (از پنل)</span></div>
+    </div>
+    <button id="btn-new-server" class="btn primary full">دریافت سرور جدید</button>
+    <div id="srv-error" class="error hidden"></div>
+    <h3 class="section-title">سرورهای این نشست</h3>
+    <div id="srv-history" class="list"></div>
+  </section>
+
+  <!-- اشتراک -->
+  <section id="screen-plans" class="screen">
+    <header class="page-head"><h2>خرید اشتراک</h2><p class="muted small">پلن‌ها مستقیم از پنل خوانده می‌شوند.</p></header>
+    <div id="plans-error" class="error hidden"></div>
+    <div id="plans-list" class="list"></div>
+    <p class="muted small center">پلن «Muse» سه‌ماهه (۹۰ روزه) و پلن آزمایشی هم از همین فهرست پنل نمایش داده می‌شوند.<br>پرداخت در مرورگر باز می‌شود.</p>
+  </section>
+
+  <!-- پروفایل -->
+  <section id="screen-profile" class="screen">
+    <header class="page-head"><h2>پروفایل</h2></header>
+    <div class="card">
+      <div class="vol-row"><span>نام</span><b id="pf-name">—</b></div>
+      <div class="vol-row"><span>نام کاربری</span><b id="pf-username" dir="ltr">—</b></div>
+      <div class="vol-row"><span>اشتراک</span><b id="pf-plan">—</b></div>
+      <div class="vol-row"><span>پایان اشتراک</span><b id="pf-expires">—</b></div>
+      <div class="vol-row"><span>دستگاه‌های هم‌زمان</span><b id="pf-devices">—</b></div>
+    </div>
+    <button id="btn-buy" class="btn primary full">خرید اشتراک</button>
+    <h3 class="section-title">دستگاه‌های متصل</h3>
+    <div id="devices-list" class="list"></div>
+    <button id="btn-logout" class="btn danger full">خروج از حساب</button>
+  </section>
+
+  <!-- تنظیمات -->
+  <section id="screen-settings" class="screen">
+    <header class="page-head"><h2>تنظیمات</h2></header>
+    <div class="card">
+      <label class="switch-row"><span>اتصال خودکار هنگام باز شدن برنامه</span><input id="set-autoconnect" type="checkbox"></label>
+      <label class="switch-row"><span>اجرای خودکار با شروع ویندوز</span><input id="set-startup" type="checkbox"></label>
+    </div>
+    <div class="card">
+      <div class="vol-row"><span>پنل</span><b id="set-panel" dir="ltr" class="small">—</b></div>
+      <div class="vol-row"><span>وضعیت پنل</span><b id="set-health">—</b></div>
+      <div class="vol-row"><span>هسته sing-box</span><b id="set-singbox">—</b></div>
+      <div class="vol-row"><span>نسخه برنامه</span><b id="set-version" dir="ltr">—</b></div>
+    </div>
+    <button id="btn-singbox" class="btn full">دانلود / بررسی هسته sing-box</button>
+    <button id="btn-panel-site" class="btn full">باز کردن سایت پنل در مرورگر</button>
+    <div id="set-msg" class="muted small center"></div>
+    <p class="muted small center">Ariya_connect_Portable — نسخه ویندوزی فیلترشکن آریا<br>ساخته‌شده با Electron + sing-box</p>
+  </section>
+
+  <!-- نوار پایین -->
+  <nav id="bottomnav" class="hidden">
+    <button data-screen="home" class="nav-btn active">🏠<span>خانه</span></button>
+    <button data-screen="servers" class="nav-btn">🖥️<span>سرورها</span></button>
+    <button data-screen="plans" class="nav-btn">💎<span>اشتراک</span></button>
+    <button data-screen="profile" class="nav-btn">👤<span>پروفایل</span></button>
+    <button data-screen="settings" class="nav-btn">⚙️<span>تنظیمات</span></button>
+  </nav>
+</div>
+<script src="renderer.js"></script>
+</body>
+</html>

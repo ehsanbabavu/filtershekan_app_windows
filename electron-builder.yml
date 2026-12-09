@@ -1,0 +1,22 @@
+appId: ir.aria.connect
+productName: Ariya_connect_Portable
+executableName: Ariya_connect_Portable
+artifactName: Ariya_connect_Portable.exe
+directories:
+  output: dist
+files:
+  - main.js
+  - preload.js
+  - src/**/*
+  - assets/**/*
+  - scripts/download-singbox.js
+  - package.json
+extraResources:
+  - from: resources/sing-box.exe
+    to: sing-box.exe
+win:
+  target: portable
+  icon: assets/icon.ico
+  requestedExecutionLevel: asInvoker
+portable:
+  artifactName: Ariya_connect_Portable.exe

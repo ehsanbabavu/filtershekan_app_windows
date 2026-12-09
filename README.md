@@ -1,2 +1,60 @@
-# filtershekan_app_windows
-Aria Connect — Windows portable version (vertical, mobile-like UI) of the Filtershekan Android app
+# فیلترشکن آریا — نسخه ویندوز (ARIYA-CONNECT)
+
+نسخه ویندوزی اپ موبایل «فیلترشکن آریا» با همان رابط عمودی موبایل‌مانند، ساخته‌شده با **Electron** و هسته **sing-box**.
+
+- پنجره ثابت عمودی حدود `420×860`، راست‌به‌چپ، فارسی، فونت وزیرمتن
+- ورود/ثبت‌نام با همان API موبایل پنل (`/api/mobile?action=login|register|me|usage|plans|proxy|connect|presence`)
+- اتصال از طریق پروکسی SOCKS5 که پنل می‌دهد؛ هیچ پروکسی ثابتی در سورس نیست
+- هسته sing-box ویندوز (`v1.14.8`) روی `127.0.0.1:10808` گوش می‌دهد و هنگام اتصال، پروکسی سیستم ویندوز به آن اشاره می‌کند
+- گزارش وضعیت اتصال به پنل هر ۲۵ ثانیه (مثل موبایل)
+- پلن Muse سه‌ماهه (۹۰ روزه) و پلن آزمایشی از فهرست پلن‌های پنل نمایش داده می‌شوند
+
+## اجرا (توسعه)
+
+```powershell
+npm install
+npm start
+```
+
+## ساخت نسخه پرتابل
+
+```powershell
+npm run dist
+```
+
+خروجی: `dist/Ariya_connect_Portable.exe` — تک‌فایل پرتابل، بدون نیاز به نصب.
+هسته `sing-box.exe` هنگام `npm install` / قبل از build به‌صورت خودکار از ریلیز رسمی
+[SagerNet/sing-box](https://github.com/SagerNet/sing-box/releases) دانلود می‌شود
+(فایل `resources/sing-box.exe` عمداً در `.gitignore` است تا ریپو سبک بماند).
+اگر در دستگاه مقصد نبود، از صفحه تنظیمات برنامه هم می‌توان آن را دانلود کرد.
+
+## ساختار
+
+```
+main.js                 پردازش اصلی: پنجره، API پنل، مدیریت sing-box و پروکسی سیستم
+preload.js              پل امن رندرر ↔ اصلی
+src/index.html          همه صفحه‌ها: اسپلش، ورود، خانه، سرورها، اشتراک، پروفایل، تنظیمات
+src/styles.css          تم کرم روشن مثل موبایل
+src/renderer.js         منطق رابط کاربری
+scripts/download-singbox.js   دانلود هسته sing-box ویندوز
+assets/aria-logo.png    لوگوی آریا (از ریپوی موبایل)
+assets/fonts/           فونت وزیرمتن (از ریپوی موبایل)
+electron-builder.yml    تنظیمات build: portable، نام Ariya_connect_Portable.exe
+```
+
+## پنل
+
+- اصلی: https://filter.copilot-microsoft.ir
+- پشتیبان: https://panel-filtershekan.onrender.com
+- سلامت: `GET /api/health` → `{"status":"ok","database":"connected"}`
+
+## محدودیت‌های نسخه ۱٫۰٫۰ (صادقانه)
+
+- اتصال از نوع **پروکسی سیستم** است، نه TUN سراسری دستگاه: مرورگر و برنامه‌هایی که از
+  پروکسی سیستم ویندوز استفاده می‌کنند از تونل رد می‌شوند. TUN کامل در نسخه‌های بعد.
+- برای اتصال باید در پنل اشتراک فعال داشته باشید؛ بدون اشتراک، پنل پروکسی نمی‌دهد.
+- روی ویندوز ۱۰/۱۱ (x64) تست شود؛ روی لینوکس فقط رابط و build بررسی شده و دکمه اتصال
+  پیام «فقط روی ویندوز» می‌دهد.
+- پینگ نمایشی مثل موبایل است: یک عدد ۲۲۰ تا ۳۰۰ که در شروع اتصال تعیین و تا قطع ثابت می‌ماند.
+- توکن نشست در پوشه userData ویندوز (`%APPDATA%\Ariya_connect_Portable`) ذخیره می‌شود؛
+  هرگز در ریپو کامیت نمی‌شود.
