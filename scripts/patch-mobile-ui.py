@@ -50,5 +50,12 @@ assert '<script src="telegram-link.js"></script>' in h
 h = h.replace(
     '<script src="telegram-link.js"></script>',
     '<script src="windows-bridge.js"></script><script src="telegram-link.js"></script>')
+# Windows: hide the app-routing card for good (ui.js re-shows it, and the
+# bridge's one-time hide loses that race); system proxy cannot be limited
+# to specific Windows apps.
+if '#appRoutingCard{display:none !important}' not in h:
+    h = h.replace(
+        '<link rel="stylesheet" href="ui.css">',
+        '<link rel="stylesheet" href="ui.css">\n<style>/* Windows: مدیریت برنامه‌های مجاز در ویندوز کار نمی‌کند. */\n#appRoutingCard{display:none !important}</style>')
 html.write_text(h, encoding='utf-8')
 print('patched src/mobile/ui.js + index.html')

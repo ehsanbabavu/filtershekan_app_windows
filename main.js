@@ -1,13 +1,13 @@
 // main.js — پردازش اصلی Ariya_connect_Portable
 // پنجره عمودی موبایل‌مانند + ارتباط با پنل + مدیریت هسته sing-box
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, session: electronSession, net: electronNet } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const net = require('net');
 const crypto = require('crypto');
 const { spawn, execFile, execFileSync } = require('child_process');
 
-const APP_VERSION = '1.0.3';
+const APP_VERSION = '1.0.4';
 const PANEL_PRIMARY = 'https://filter.copilot-microsoft.ir';
 const PANEL_FALLBACK = 'https://panel-filtershekan.onrender.com';
 const SINGBOX_VERSION = '1.14.8';
@@ -68,7 +68,7 @@ async function panelFetch(action, { method = 'GET', body = null, auth = false, q
       const qs = query
         ? '&' + new URLSearchParams(query).toString()
         : '';
-      const res = await fetch(`${base}/api/mobile?action=${encodeURIComponent(action)}${qs}`, {
+      const res = await electronNet.fetch(`${base}/api/mobile?action=${encodeURIComponent(action)}${qs}`, {
         method,
         signal: ctrl.signal,
         headers: {
@@ -102,7 +102,7 @@ async function panelHealth() {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 10000);
-      const res = await fetch(`${base}/api/health`, { signal: ctrl.signal });
+      const res = await electronNet.fetch(`${base}/api/health`, { signal: ctrl.signal });
       clearTimeout(timer);
       if (res.ok) {
         healthCache = { ok: true, base, data: await res.json().catch(() => ({})) };
@@ -145,6 +145,29 @@ async function setSystemProxy(enable) {
   return runPowershell(script);
 }
 
+// ---------- پروکسی تونل برای درخواست‌های پنل ----------
+// دامنه پنل در ایران فیلتر است. fetch معمولی Node پروکسی سیستم را
+// نمی‌بیند، پس بعد از اتصال، درخواست‌های پنل (اشتراک، پشتیبانی، presence)
+// با fetch مستقیم شکست می‌خوردند و اشتراک و پیام‌های پشتیبانی نمایش
+// داده نمی‌شدند. net.fetch الکترون از شبکه کرومیوم استفاده می‌کند و به
+// پروکسی session احترام می‌گذارد؛ پس بعد از اتصال، session را روی
+// inbound محلی sing-box می‌گذاریم تا همه درخواست‌های پنل (از main و از
+// رندرر) از تونل رد شوند. قطع اتصال پروکسی را به حالت سیستم برمی‌گرداند
+// تا درخواست‌ها به درگاه مرده نروند.
+async function applyTunnelProxy() {
+  try {
+    await electronSession.defaultSession.setProxy({
+      mode: 'fixed_servers',
+      proxyRules: `socks5://127.0.0.1:${LOCAL_PORT}`,
+    });
+  } catch (e) { console.error('applyTunnelProxy failed', e); }
+}
+async function clearTunnelProxy() {
+  try {
+    await electronSession.defaultSession.setProxy({ mode: 'system' });
+  } catch (e) { /* نادیده */ }
+}
+
 // ---------- مدیریت VPN با sing-box ----------
 let singboxProc = null;
 let vpnState = { connected: false, proxyName: null, startedAt: null, error: null, guest: false };
@@ -184,34 +207,67 @@ async function fetchClashConnections() {
 function stopTrafficPolling() {
   if (trafficTimer) { clearInterval(trafficTimer); trafficTimer = null; }
 }
-async function startTrafficPolling() {
-  stopTrafficPolling();
-  // یک بار snapshot بگیر تا هم زنده‌بودن Clash API ثابت شود و هم baseline.
-  const snap = await fetchClashConnections();
-  if (!snap || typeof snap.download !== 'number' || typeof snap.upload !== 'number') {
-    // Fallback صادقانه: Clash API در این باینری نیست؛ عدد جعل نمی‌کنیم.
-    // کارت‌ها مصرف کل اشتراک از پنل را نشان می‌دهند (در رندرر).
-    clashApiAvailable = false;
-    trafficBaseline = null;
-    sessionTraffic = { rx: 0, tx: 0, source: 'panel' };
-    broadcastTraffic();
-    return false;
-  }
-  clashApiAvailable = true;
-  trafficBaseline = { down: snap.download, up: snap.upload };
+// پاسخ Clash API sing-box: مجموع‌ها downloadTotal/uploadTotal هستند
+// (download/upload فقط برای هر اتصال جداگانه است). نسخه قبلی download را
+// می‌خواند و همیشه null می‌گرفت، پس کارت‌ها همیشه صفر می‌ماندند.
+function clashTotals(snap) {
+  if (!snap || typeof snap !== 'object') return null;
+  const down = typeof snap.downloadTotal === 'number' ? snap.downloadTotal
+    : (typeof snap.download === 'number' ? snap.download : null);
+  const up = typeof snap.uploadTotal === 'number' ? snap.uploadTotal
+    : (typeof snap.upload === 'number' ? snap.upload : null);
+  if (down === null || up === null) return null;
+  return { down, up };
+}
+function beginClashInterval(baseline) {
+  trafficBaseline = baseline;
   sessionTraffic = { rx: 0, tx: 0, source: 'clash' };
   cumulativeBytesKnown = 0;
   broadcastTraffic();
   trafficTimer = setInterval(async () => {
-    const s = await fetchClashConnections();
-    if (!s || typeof s.download !== 'number' || typeof s.upload !== 'number') return;
-    sessionTraffic.rx = Math.max(0, s.download - trafficBaseline.down);
-    sessionTraffic.tx = Math.max(0, s.upload - trafficBaseline.up);
+    const s = clashTotals(await fetchClashConnections());
+    if (!s) return;
+    sessionTraffic.rx = Math.max(0, s.down - trafficBaseline.down);
+    sessionTraffic.tx = Math.max(0, s.up - trafficBaseline.up);
     sessionTraffic.source = 'clash';
     cumulativeBytesKnown = sessionTraffic.rx + sessionTraffic.tx;
     broadcastTraffic();
   }, 2000);
+}
+async function tryStartClashPolling() {
+  const t = clashTotals(await fetchClashConnections());
+  if (!t) return false;
+  stopTrafficPolling();
+  clashApiAvailable = true;
+  beginClashInterval(t);
   return true;
+}
+async function startTrafficPolling() {
+  stopTrafficPolling();
+  // sing-box ممکن است لحظه‌ای دیرتر از inbound، Clash API را بالا بیاورد؛
+  // نسخه قبلی فقط یک بار snapshot می‌گرفت و با یک خطای لحظه‌ای برای
+  // همیشه به حالت fallback می‌رفت. حالا تا ۱۰ ثانیه تلاش می‌کنیم.
+  for (let i = 0; i < 20; i++) {
+    const t = clashTotals(await fetchClashConnections());
+    if (t) {
+      clashApiAvailable = true;
+      beginClashInterval(t);
+      return true;
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  // Fallback صادقانه: Clash API در دسترس نیست؛ عدد جعل نمی‌کنیم.
+  // کارت‌ها صفر می‌مانند، اما هر ۱۵ ثانیه دوباره امتحان می‌کنیم تا اگر
+  // API دیر بالا آمد، کارت‌ها روشن شوند.
+  // توجه: مصرف کل اشتراک از پنل را به‌عنوان عدد جلسه نشان نمی‌دهیم، چون
+  // ui.js همان عدد را به‌عنوان cumulativeBytes به پنل گزارش می‌کند و
+  // گزارش presence خراب می‌شود.
+  clashApiAvailable = false;
+  trafficBaseline = null;
+  sessionTraffic = { rx: 0, tx: 0, source: 'panel' };
+  broadcastTraffic();
+  trafficTimer = setInterval(() => { void tryStartClashPolling(); }, 15000);
+  return false;
 }
 
 function validateProxy(proxy) {
@@ -305,6 +361,7 @@ async function startSingboxWithProxy(proxy, generation) {
       stopPresenceHeartbeat();
       stopTrafficPolling();
       setSystemProxy(false).catch(() => {});
+      clearTunnelProxy().catch(() => {});
       reportPresence(false).catch(() => {});
     }
   });
@@ -330,6 +387,8 @@ async function startSingboxWithProxy(proxy, generation) {
     await vpnDisconnectSilent();
     return { ok: false, message: `تنظیم پروکسی سیستم ویندوز ناموفق بود: ${px.error || ''}` };
   }
+  // درخواست‌های پنل (اشتراک، پشتیبانی) از این به بعد از تونل رد شوند.
+  await applyTunnelProxy();
   return { ok: true };
 }
 
@@ -421,6 +480,7 @@ async function vpnConnectProxy(proxy) {
 async function vpnDisconnectSilent() {
   stopPresenceHeartbeat();
   stopTrafficPolling();
+  await clearTunnelProxy();
   // sessionTraffic را اینجا صفر نمی‌کنیم؛ vpnDisconnect اول reportPresence(false)
   // را با آخرین cumulativeBytes می‌فرستد و بعد صفر می‌کند.
   // وضعیت را اول قطع می‌کنیم تا هندلر exit sing-box (B2) دوباره گزارش ندهد.
@@ -641,7 +701,7 @@ ipcMain.handle('panel:request', async (_e, { method = 'GET', path: reqPath, head
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 15000);
-      const res = await fetch(base + reqPath, {
+      const res = await electronNet.fetch(base + reqPath, {
         method, headers, body, signal: ctrl.signal,
       });
       clearTimeout(timer);

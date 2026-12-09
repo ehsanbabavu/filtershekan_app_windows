@@ -1,1 +1,24 @@
-{"author":"ehsanbabavu","description":"نسخه ویندوزی فیلترشکن آریا (ARIYA-CONNECT) — رابط عمودی موبایل‌مانند با Electron و هسته sing-box","devDependencies":{"electron":"^38.0.0","electron-builder":"^26.0.12","electron-packager":"^17.1.2"},"license":"MIT","main":"main.js","name":"filtershekan-app-windows","private":true,"scripts":{"dist":"electron-builder --win nsis","dist:portable":"electron-builder --win portable","dist:dir":"electron-builder --win dir","pack:win":"electron-packager . Ariya_connect --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --app-version=1.0.3","postinstall":"node scripts/download-singbox.js","preinstall":"node scripts/fetch-assets.js","predist":"node scripts/fetch-assets.js && node scripts/download-singbox.js && node scripts/download-prereqs.js && node scripts/patch-nsis-templates.js","start":"electron ."},"version":"1.0.3"}
+{
+  "author": "ehsanbabavu",
+  "description": "نسخه ویندوزی فیلترشکن آریا (ARIYA-CONNECT) — رابط عمودی موبایل‌مانند با Electron و هسته sing-box",
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "electron-builder": "^26.0.12",
+    "electron-packager": "^17.1.2"
+  },
+  "license": "MIT",
+  "main": "main.js",
+  "name": "filtershekan-app-windows",
+  "private": true,
+  "scripts": {
+    "dist": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable",
+    "dist:dir": "electron-builder --win dir",
+    "pack:win": "electron-packager . Ariya_connect --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --app-version=1.0.3",
+    "postinstall": "node scripts/download-singbox.js",
+    "preinstall": "node scripts/fetch-assets.js",
+    "predist": "node scripts/fetch-assets.js && node scripts/download-singbox.js && node scripts/download-prereqs.js && node scripts/patch-nsis-templates.js",
+    "start": "electron ."
+  },
+  "version": "1.0.4"
+}
