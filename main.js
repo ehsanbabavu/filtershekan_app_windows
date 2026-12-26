@@ -8,7 +8,7 @@ const tls = require('tls');
 const crypto = require('crypto');
 const { spawn, execFile, execFileSync } = require('child_process');
 
-const APP_VERSION = '1.0.6';
+const APP_VERSION = '1.0.7';
 // همه بخش‌ها فقط به پنل ورسل وصل‌اند؛ پشتیبان رندر حذف شده است.
 const PANEL_PRIMARY = 'https://panel-filtershekan1.vercel.app';
 
@@ -291,19 +291,33 @@ let healthCache = null;
 let healthCacheAt = 0;
 async function panelHealth() {
   if (healthCache && Date.now() - healthCacheAt < 60000) return healthCache;
-  for (const base of [PANEL_PRIMARY]) {
-    try {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 10000);
-      const res = await electronNet.fetch(`${base}/api/health`, { signal: ctrl.signal });
-      clearTimeout(timer);
-      if (res.ok) {
-        healthCache = { ok: true, base, data: await res.json().catch(() => ({})) };
-        healthCacheAt = Date.now();
-        return healthCache;
-      }
-    } catch { /* بعدی */ }
-  }
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 10000);
+    const res = await electronNet.fetch(`${PANEL_PRIMARY}/api/health`, { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      healthCache = { ok: true, base: PANEL_PRIMARY, data: await res.json().catch(() => ({})) };
+      healthCacheAt = Date.now();
+      return healthCache;
+    }
+  } catch { /* مستقیم نشد → پروکسی ثابت */ }
+  // مثل بقیه درخواست‌های پنل: اگر مستقیم به ورسل نرسیدیم، از پروکسی
+  // ثابت استفاده کن تا سلامت پنل با ورود و اشتراک هماهنگ باشد.
+  try {
+    for (const pr of decodePanelProxies()) {
+      try {
+        const { status, body } = await requestViaOneFixedProxy(pr, { method: 'GET', path: '/api/health', headers: {}, body: null, timeoutMs: 10000 });
+        if (status >= 200 && status < 300) {
+          let data = {};
+          try { data = JSON.parse(body); } catch {}
+          healthCache = { ok: true, base: PANEL_PRIMARY, data, viaFixedProxy: true };
+          healthCacheAt = Date.now();
+          return healthCache;
+        }
+      } catch { /* پروکسی بعدی */ }
+    }
+  } catch { /* ignore */ }
   healthCache = { ok: false };
   healthCacheAt = Date.now();
   return healthCache;

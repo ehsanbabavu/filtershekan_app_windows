@@ -15,8 +15,8 @@ let systemConnectReady = false;
 // version number is compared against it (panel versions start at 1.1.0).
 // The panel assigns the next number to every upload, so this is the
 // number the panel gave this build when it was uploaded.
-const APP_PANEL_VERSION = '1.1.9';
-let APP_VERSION_CODE = 36;
+const APP_PANEL_VERSION = '1.2.8';
+let APP_VERSION_CODE = 45;
 let appUpdateLatest = null;
 let appUpdateUpToDate = false;
 let appUpdateBusy = false;
@@ -34,7 +34,7 @@ async function consumeQuickConnect() {
 
 function addQuickSettingsTile() {
   if (typeof Native.addQuickSettingsTile === 'function') Native.addQuickSettingsTile();
-  else toast('از بخش ویرایش نوار بالا، دکمهٔ فیلترشکن آریا را اضافه کنید');
+  else toast('از بخش ویرایش نوار بالا، دکمهٔ آریا کانکت را اضافه کنید');
 }
 
 function setType(value) {
@@ -506,7 +506,7 @@ let activeView = 'profileView';
 const appNavigation = {
   homeView: { tab: 'navHome', signedIn: true },
   profileView: { tab: 'navProfile' },
-  supportView: { tab: 'navSupport', signedIn: true },
+  supportView: { tab: 'navSupport' },
   guestConnectView: { tab: 'navGuestConnect', signedIn: false }
 };
 // Built-in slides shown when the server has no ads yet and nothing is cached.
@@ -876,7 +876,6 @@ async function submitGuestConnection(event) {
   const input = $('guestConnectInput');
   if (live || connectionPhase === 'connecting' || Native.isConnectionStarting?.()) {
     Native.disconnect();
-    input.value = '';
     poll();
     return;
   }
@@ -909,11 +908,9 @@ async function submitGuestConnection(event) {
     const selected = parseServerProxy(value);
     if (!Native.connectGuest(selected.type, selected.host, String(selected.port), selected.user,
       selected.password, selected.name, false)) throw new Error('آغاز اتصال انجام نشد. دوباره تلاش کنید.');
-    input.value = '';
   } catch (error) {
     if (isCurrent()) {
-      input.value = '';
-      if (!controller.signal.aborted) toast(error instanceof TypeError ? 'ارتباط با سایت برقرار نشد؛ اتصال اینترنت را بررسی کنید' : error.message);
+        if (!controller.signal.aborted) toast(error instanceof TypeError ? 'ارتباط با سایت برقرار نشد؛ اتصال اینترنت را بررسی کنید' : error.message);
     }
   } finally {
     clearTimeout(timeout);
@@ -921,7 +918,6 @@ async function submitGuestConnection(event) {
   }
 }
 function openSupport() {
-  if (!account?.token) { openProfile(); toast('برای گفت‌وگو با پشتیبانی وارد حساب شوید'); return; }
   clearSupportUnread();
   showView('supportView');
   refreshSupportMessages();
@@ -990,11 +986,13 @@ function openSupportFromContact() {
 }
 async function refreshSupportMessages() {
   const container = $('supportMessages');
-  if (!account?.token) { container.innerHTML = '<div class="support-empty">برای ارسال پیام وارد حساب کاربری شوید.</div>'; return; }
+
   if (supportRefreshBusy) { supportRefreshQueued = true; return; }
   supportRefreshBusy = true;
   try {
-    const response = await panelFetch(API_BASE + '/api/mobile?action=chat', { headers: { Authorization: 'Bearer ' + account.token }, cache: 'no-store' });
+    const response = account?.token
+      ? await panelFetch(API_BASE + '/api/mobile?action=chat', { headers: { Authorization: 'Bearer ' + account.token }, cache: 'no-store' })
+      : await panelFetch(API_BASE + '/api/mobile?action=guest-chat&deviceId=' + encodeURIComponent(registrationDeviceId()), { cache: 'no-store' });
     if (!response.ok) {
       let result = {}; try { result = await response.json(); } catch (_) {}
       const reason = result.message || ('خطای سرور (' + response.status + ')');
@@ -1139,7 +1137,6 @@ async function checkAppUpdate() {
     const latest = result?.latest;
     // When the installed build is the file the panel lists as latest, the
     // profile shows the panel's version number for that file.
-    if (isInstalledLatest(latest)) $('profileAppVersion').textContent = faVersion(latest.version);
     if (latest && typeof latest.version === 'string' && latest.downloadUrl) {
       if (isNewerApk(latest)) {
         isNewVersion = appUpdateLatest?.version !== latest.version;
@@ -1155,7 +1152,7 @@ async function checkAppUpdate() {
         appUpdateLatest = null;
         appUpdateDownloaded = false;
         appUpdateUpToDate = true;
-        setAppUpdateBox('برنامه شما بروز است');
+        setAppUpdateBox('برنامه شما بروز است · نسخه ' + faVersion(APP_PANEL_VERSION));
         $('appUpdateBox').classList.remove('open');
       }
     } else { appUpdateLatest = null; appUpdateDownloaded = false; appUpdateUpToDate = false; }
@@ -1230,11 +1227,13 @@ function openSupportFromNotification() {
 async function sendSupportMessage(event) {
   event.preventDefault();
   const input = $('supportInput'), message = input.value.trim();
-  if (!message || !account?.token) return;
+  if (!message) return;
   $('supportSend').disabled = true;
   setSupportStatus('در حال ارسال پیام به سرور…');
   try {
-    const response = await panelFetch(API_BASE + '/api/mobile?action=chat', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) });
+    const response = account?.token
+      ? await panelFetch(API_BASE + '/api/mobile?action=chat', { method: 'POST', headers: { Authorization: 'Bearer ' + account.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ message }) })
+      : await panelFetch(API_BASE + '/api/mobile?action=guest-chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message, deviceId: registrationDeviceId() }) });
     let result = {}; try { result = await response.json(); } catch (_) {}
     if (!response.ok) throw new Error(result.message || ('خطای سرور (' + response.status + ')'));
     if (!result.id) throw new Error('سرور تأیید ثبت پیام را برنگرداند. پیام را در پنل بررسی کنید.');
@@ -1258,22 +1257,37 @@ function setAuthMode(mode) {
   $('authForm').classList.toggle('registering', registering);
   $('authNameRow').hidden = !registering;
   $('authConfirmRow').hidden = !registering;
+  $('authReferralRow').hidden = !registering;
   $('authConfirm').required = registering;
   $('authPassword').autocomplete = registering ? 'new-password' : 'current-password';
   $('loginTab').classList.toggle('active', !registering);
   $('registerTab').classList.toggle('active', registering);
   $('authSubmit').textContent = registering ? 'ساخت حساب' : 'ورود';
 }
+function togglePasswordVisibility(button) {
+  const input = button.parentElement.querySelector('input');
+  const showing = input.type === 'password';
+  input.type = showing ? 'text' : 'password';
+  button.classList.toggle('showing', showing);
+  button.setAttribute('aria-label', showing ? 'پنهان‌کردن رمز عبور' : 'نمایش رمز عبور');
+  input.focus();
+}
 function registrationDeviceId() {
-  // Per-install random identifier only; the hardware Android ID is never used.
+  // Android ID: stable per phone + signing key, survives uninstall/reinstall,
+  // so one phone can only ever create one account. The server stores only
+  // its SHA-256 hash. Random per-install id is only a fallback.
+  try {
+    const androidId = window.Native?.getDeviceId?.();
+    if (androidId && String(androidId).length >= 8) return `windows:${androidId}`;
+  } catch (_) {}
   let id = localStorage.getItem('registrationDeviceId');
-  if (!id || id.startsWith('android:')) {
+  if (!id) {
     id = globalThis.crypto?.randomUUID?.() || `device-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
     localStorage.setItem('registrationDeviceId', id);
   }
   return `app:${id}`;
 }
-const API_BASE = 'https://filter.copilot-microsoft.ir'; // Windows: primary panel (Vercel in mobile)
+const API_BASE = 'https://panel-filtershekan1.vercel.app';
 // Panel requests go direct first. Only if that fails (filtered domain,
 // timeout, network error) the same request is retried inside the app
 // through the fixed SOCKS proxies in PanelProxy, in priority order.
@@ -1880,16 +1894,9 @@ function showAccount(user) {
   $('authAccount').hidden = false;
   $('authNote').hidden = true;
   document.querySelector('.auth-tabs').hidden = true;
-  $('accountNameHero').textContent = account.name || account.username;
-  $('accountIdentityHero').textContent = account.username || '';
-  $('profileState').textContent = 'حساب فعال';
-  $('profileStatus').classList.remove('offline');
-  $('profileSubscription').textContent = 'در حال دریافت وضعیت اشتراک';
   // The profile shows the INSTALLED version (this build's own panel
   // version), never the server's latest: a new release must not change
   // this field before the user installs it.
-  $('profileAppVersion').textContent = faVersion(APP_PANEL_VERSION);
-  if (account.createdAt) $('profileMemberSince').textContent = prettyDate(account.createdAt);
   if (typeof renderTelegramLink === 'function') renderTelegramLink();
   if (typeof loadTelegramLink === 'function') loadTelegramLink();
   loadDevices();
@@ -1910,12 +1917,33 @@ function showAccount(user) {
     } catch (_) {}
   }
 }
+function referralCodeValue() { const el = $('profileReferralCode'); const value = (account?.referralCode || el?.textContent || '').trim(); return /^[A-Z]{4}$/.test(value) ? value : ''; }
+function copyReferralCode(button) { const value = referralCodeValue(); if (!value) return toast('کد معرفی هنوز آماده نیست'); const done = () => { if (button) { const old = button.textContent; button.textContent = 'کپی شد'; setTimeout(() => { button.textContent = old; }, 1300); } }; if (navigator.clipboard) navigator.clipboard.writeText(value).then(done).catch(() => legacyCopyText(value, done)); else legacyCopyText(value, done); }
+function legacyCopyText(text, done) { const input = document.createElement('textarea'); input.value = text; document.body.appendChild(input); input.select(); document.execCommand('copy'); input.remove(); if (done) done(); }
+async function shareReferralCode() { const value = referralCodeValue(); if (!value) return toast('کد معرفی هنوز آماده نیست'); const text = 'آریا کانکت رو دانلود کن و با کد معرفی من ثبت‌نام کن:\nکد معرفی: ' + value + '\nدانلود: https://panel-filtershekan1.vercel.app/api/telegram/Ariya-connect.apk'; if (navigator.share) { try { await navigator.share({ text }); } catch (_) {} } else if (navigator.clipboard) { await navigator.clipboard.writeText(text).catch(() => legacyCopyText(text)); toast('متن اشتراک‌گذاری کپی شد'); } else { legacyCopyText(text); toast('متن اشتراک‌گذاری کپی شد'); } }
+function formatGiftBytes(bytes) { const mb = Number(bytes || 0) / 1048576; return mb >= 1024 ? `${(mb / 1024).toLocaleString('fa-IR', { maximumFractionDigits: 2 })} گیگابایت` : `${mb.toLocaleString('fa-IR', { maximumFractionDigits: 0 })} مگابایت`; }
+function closeReferralHistory() { $('referralHistoryModal').hidden = true; }
+async function openReferralHistory() {
+  const modal = $('referralHistoryModal'), body = $('referralHistoryBody');
+  modal.hidden = false;
+  body.innerHTML = '<small>در حال دریافت…</small>';
+  try {
+    const response = await panelFetch(`${API_BASE}/api/mobile?action=referral-history`, { headers: { Authorization: `Bearer ${account.token}` }, cache: 'no-store' });
+    const rows = await response.json();
+    if (!response.ok) throw new Error(rows.message || 'دریافت سابقه انجام نشد');
+    if (!rows.length) { body.innerHTML = '<small>هنوز کسی با کد معرفی شما ثبت‌نام نکرده است.</small>'; return; }
+    let total = 0;
+    body.innerHTML = rows.map(row => { const gift = Number(row.signupGiftBytes || 0) + Number(row.purchaseGiftBytes || 0); total += gift; return `<div class="referral-history-row"><div class="referral-history-info"><b>${row.name || row.username}</b><small>${row.username} · ${prettyDate(row.createdAt)}${row.purchaseCount ? ` · ${Number(row.purchaseCount).toLocaleString('fa-IR')} خرید` : ''}</small></div><span class="referral-history-gift">+${formatGiftBytes(gift)}</span></div>`; }).join('') + `<div class="referral-history-total">مجموع هدیه‌ها: ${formatGiftBytes(total)}</div>`;
+  } catch (error) { body.innerHTML = `<small>${error.message || 'سابقه در دسترس نیست.'}</small>`; }
+}
 async function loadDevices() {
   const list = $('deviceSessionList');
   if (!list) return;
   if (!account?.token) { list.innerHTML = '<small>برای دیدن دستگاه‌ها وارد شوید.</small>'; return; }
+  const referralEl = $('profileReferralCode'); if (referralEl && account.referralCode) referralEl.textContent = account.referralCode;
   list.innerHTML = '<small>در حال دریافت دستگاه‌ها…</small>';
   try {
+    panelFetch(`${API_BASE}/api/mobile?action=me`, { headers: { Authorization: `Bearer ${account.token}` }, cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(me => { if (me?.referralCode) { account.referralCode = me.referralCode; localStorage.setItem('mobileAccount', JSON.stringify(account)); const el = $('profileReferralCode'); if (el) el.textContent = me.referralCode; } }).catch(() => {});
     const response = await panelFetch(`${API_BASE}/api/mobile?action=devices`, { headers: { Authorization: `Bearer ${account.token}` }, cache: 'no-store' });
     const devices = await response.json();
     if (!response.ok) throw new Error(devices.message || 'دریافت دستگاه‌ها ناموفق بود');
@@ -2013,12 +2041,6 @@ function clearAccount() {
   renderAppUpdateIcon();
   localStorage.removeItem('supportLastSeenId');
   $('guestConnectInput').value = '';
-  $('accountNameHero').textContent = 'مهمان';
-  $('accountIdentityHero').textContent = 'برای ورود اقدام کنید';
-  $('profileState').textContent = 'آفلاین';
-  $('profileStatus').classList.add('offline');
-  $('profileMemberSince').textContent = '—';
-  $('profileSubscription').textContent = 'برای مشاهده وضعیت وارد شوید';
   if ($('deviceSessionList')) $('deviceSessionList').innerHTML = '<small>برای دیدن دستگاه‌ها وارد شوید.</small>';
   if (profile.managed) { profile = {}; localStorage.removeItem('profile'); renderProfile(); }
   clearConnectionCache();
@@ -2055,7 +2077,7 @@ async function submitAuth(event) {
     const response = await panelFetch(`${API_BASE}/api/mobile?action=${registering ? 'register' : 'login'}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, identity, password, deviceId: registrationDeviceId() })
+      body: JSON.stringify({ name, identity, password, deviceId: registrationDeviceId(), referralCode: registering ? $('authReferralCode').value.trim().toUpperCase() : '' })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.message || 'ارتباط با سرور انجام نشد');

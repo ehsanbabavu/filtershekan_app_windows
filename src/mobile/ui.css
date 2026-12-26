@@ -185,7 +185,7 @@ body.account-only .profile-status i{width:7px;height:7px}
 
 /* فوتر حالت خارج‌شده: همان فاصله‌گذاری سه‌ستونه حالت لاگین‌شده — پروفایل چپ، اتصال بدون ورود راست */
 body.account-only .nav{grid-template-columns:repeat(3,minmax(0,1fr))}
-body.account-only #navGuestConnect{grid-column:1;grid-row:1}
+body.account-only 
 body.account-only #navProfile{grid-column:3;grid-row:1}
 
 .payment-method-list{display:flex;flex-direction:column;gap:7px}
@@ -234,3 +234,34 @@ body.account-only #navProfile{grid-column:3;grid-row:1}
 #orbWrap.connected::after{content:"";position:absolute;box-sizing:border-box;top:-5px;left:50%;transform:translateX(-50%);width:164px;height:164px;border-radius:50%;padding:4px;background:conic-gradient(from var(--beam-angle,0deg),#ff0000 0%,#ff7f00 14.3%,#ffff00 28.6%,#00ff00 42.9%,#0000ff 57.1%,#4b0082 71.4%,#9400d3 85.7%,#ff0000 100%);-webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude;filter:url(#orbFlameWave) blur(5px);opacity:.75;pointer-events:none;z-index:1;animation:beam-rotate 3s linear infinite,fire-flicker 1.1s ease-in-out infinite alternate}
 @keyframes fire-flicker{from{opacity:.55}to{opacity:.95}}
 @media(max-height:730px){#orbWrap.connected::before{width:138px;height:138px;top:-3px}#orbWrap.connected::after{width:142px;height:142px;top:-5px}}
+
+.referral-code-row{border-top:0;border-bottom:1px solid #19345a;padding:2px 0 8px;margin-bottom:2px}.referral-action-button{flex:none;padding:5px 10px;border:1px solid #2dd4bf66;border-radius:9px;background:#2dd4bf14;color:#72eee3;font-size:8px}
+
+.referral-modal{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(3,8,20,.72);padding:18px}
+.referral-modal[hidden]{display:none}
+.referral-modal-card{width:100%;max-width:360px;max-height:80vh;overflow:auto;background:#0d1b33;border:1px solid #203b65;border-radius:18px;padding:14px}
+.referral-modal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.referral-modal-head b{font-size:13px}
+.referral-modal-head button{border:0;background:transparent;color:#9aafd8;font-size:14px}
+.referral-modal-body{display:flex;flex-direction:column;gap:6px}
+.referral-history-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid #19345a}
+.referral-history-row:first-child{border-top:0}
+.referral-history-info{flex:1;min-width:0}
+.referral-history-info b,.referral-history-info small{display:block}
+.referral-history-info b{font-size:11px}
+.referral-history-info small{margin-top:3px;color:#9aafd8;font-size:9px}
+.referral-history-gift{flex:none;color:#72eee3;font-size:10px}
+.referral-history-total{padding-top:8px;border-top:1px solid #203b65;font-size:11px;color:#72eee3}
+
+.device-sessions{border-top:0;margin-top:0;padding-top:0}
+.referral-card{background:linear-gradient(135deg,#12315e,#0d2147);border:1px solid #24508f;border-radius:14px;padding:10px 12px;margin-bottom:12px}
+.referral-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.referral-card-head b{font-size:12px}
+.referral-card-head small{display:block;margin-top:3px;color:#9aafd8;font-size:9px}
+.referral-code-value{font-size:20px;letter-spacing:3px;color:#72eee3}
+.referral-card-actions{display:flex;gap:6px;margin-top:10px}
+.referral-card-actions button{flex:1;padding:7px 0;border:1px solid #2dd4bf55;border-radius:10px;background:#2dd4bf14;color:#72eee3;font-size:10px;font-weight:700}
+.device-sessions-heading{margin-bottom:2px}
+.device-session-row{padding:8px 0}
+
+.password-field{position:relative;display:block}.password-field input{padding-left:42px!important}.password-eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:34px;height:34px;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:#9aaed7;cursor:pointer}.password-eye svg{width:19px;height:19px}.password-eye.showing{color:var(--cyan)}

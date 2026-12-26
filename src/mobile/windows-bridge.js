@@ -96,7 +96,18 @@
     openUsageAccessSettings() {},
     showSupportNotification(_title, _text, _id) {},
     openMuse() {}, // Muse روی ویندوز نصب نیست؛ بعد از اتصال باز نمی‌شود
-    getVersionCode() { return 10600; }, // v1.0.6 — بررسی آپدیت APK اندروید را خاموش نگه می‌دارد
+    getDeviceId() {
+      // شناسه ثابت این کامپیوتر برای «یک حساب برای هر دستگاه» مثل موبایل؛
+      // سرور فقط هش آن را نگه می‌دارد.
+      let id = localStorage.getItem('win-device-id');
+      if (!id) {
+        id = (globalThis.crypto && crypto.randomUUID) ? crypto.randomUUID()
+          : `device-${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+        localStorage.setItem('win-device-id', id);
+      }
+      return id;
+    },
+    getVersionCode() { return 10700; }, // v1.0.7 — بررسی آپدیت APK اندروید را خاموش نگه می‌دارد
     getAppUpdateProgress() { return '{}'; },
     downloadAppUpdate() {},
     installAppUpdate() { return 0; },

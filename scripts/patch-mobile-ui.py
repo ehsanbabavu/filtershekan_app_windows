@@ -8,6 +8,11 @@ Patches:
  2. panelFetch fallback: Android's synchronous Native.panelRequest cannot
     exist in Electron, so fall back to the async window.aria.panelRequest
     (main-process fetch, bypasses the system proxy).
+ 3. Registration device id: the bridge returns a stable per-PC id; the
+    bound device string is prefixed "windows:" instead of "android:".
+ 4. index.html: load windows-bridge.js first; hide the app-routing card
+    and the Android APK update box/button for good (system proxy cannot
+    be limited to specific apps; no APK update on Windows).
 """
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent / 'src' / 'mobile'
@@ -39,6 +44,8 @@ new_fallback = """    let result;
     } catch (_) { throw error; }"""
 assert old_fallback in text, 'panelFetch fallback block not found'
 text = text.replace(old_fallback, new_fallback)
+assert "return `android:${androidId}`;" in text, 'device id prefix not found'
+text = text.replace("return `android:${androidId}`;", "return `windows:${androidId}`;")
 ui.write_text(text, encoding='utf-8')
 
 html = root / 'index.html'
@@ -54,6 +61,6 @@ h = h.replace(
 if '#appRoutingCard{display:none !important}' not in h:
     h = h.replace(
         '<link rel="stylesheet" href="ui.css">',
-        '<link rel="stylesheet" href="ui.css">\n<style>/* Windows: مدیریت برنامه‌های مجاز در ویندوز کار نمی‌کند. */\n#appRoutingCard{display:none !important}</style>')
+        '<link rel="stylesheet" href="ui.css">\n<style>/* Windows: مدیریت برنامه‌های مجاز و آپدیت APK اندروید در ویندوز نیست. */\n#appRoutingCard,#appUpdateButton,#appUpdateBox{display:none !important}</style>')
 html.write_text(h, encoding='utf-8')
 print('patched src/mobile/ui.js + index.html')
